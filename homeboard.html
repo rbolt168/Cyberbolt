@@ -1,0 +1,820 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>My Dashboard</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+
+<!--
+  ============================================================
+   MY DASHBOARD  -  a DIY "DAKboard" in one file
+  ============================================================
+   HOW TO USE
+   1. Save this file (dashboard.html) on the laptop.
+   2. Double-click it - it opens in your browser.
+   3. Press F11 for full screen (or click anywhere on the page).
+
+   HOW TO CHANGE SETTINGS
+   Scroll down to the block that says  "SETTINGS".
+   Everything you may want to change is there, in plain words.
+   Open the file with Notepad (or any text editor), change a value
+   between the quotes, save, then press F5 in the browser.
+  ============================================================
+-->
+
+<style>
+  :root{
+    --text:#f4f7fb;
+    --muted:#aebbd0;
+    --accent:#7cc4ff;
+    --accent2:#ffcf6b;
+    --glass:rgba(14,19,34,.52);
+    --line:rgba(255,255,255,.13);
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html{font-size:clamp(12px,calc(2vh * var(--text-scale,1.2)),46px)}   /* --text-scale comes from the textSize setting */
+  .clock,.weather{font-size:clamp(11px,calc(2vh * var(--wx-scale,1.15)),40px)}   /* --wx-scale comes from the weatherSize setting */
+  html,body{height:100%;overflow:hidden;background:#0b1020;color:var(--text);
+    font-family:system-ui,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;cursor:none}
+
+  /* ---------- wallpaper ---------- */
+  #bg{position:fixed;inset:0;overflow:hidden;
+    background:radial-gradient(circle at 20% 15%,#2b4a7a,#0b1020 70%)}
+  .bg{position:absolute;inset:0;background-size:cover;background-position:center;
+    opacity:0;transition:opacity 2.5s ease;will-change:opacity}
+  .bg.show{opacity:1}
+  .bg.kb{animation:kb var(--wp-dur,45s) ease-out forwards}
+  @keyframes kb{from{transform:scale(1)}to{transform:scale(1.08)}}
+  .shade{position:absolute;inset:0;
+    background:
+      linear-gradient(90deg,rgba(5,8,18,.55),rgba(5,8,18,.12) 45%,rgba(5,8,18,.4)),
+      linear-gradient(0deg,rgba(5,8,18,.65),transparent 45%)}
+  #night{position:fixed;inset:0;background:#000;opacity:0;pointer-events:none;
+    transition:opacity 3s ease;z-index:50}
+
+  /* ---------- layout ---------- */
+  #app{position:relative;z-index:2;height:100%;display:grid;
+    grid-template-columns:minmax(0,2fr) minmax(0,3fr);
+    grid-template-rows:minmax(0,1fr) auto;
+    gap:2.6vh 2vw;padding:3.2vh 2.2vw}
+  .left{display:flex;flex-direction:column;justify-content:space-between;min-height:0;gap:2vh}
+  .card{background:var(--glass);border:1px solid var(--line);border-radius:1.1rem;
+    -webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);
+    box-shadow:0 .5rem 2rem rgba(0,0,0,.25)}
+  body.lite .card{-webkit-backdrop-filter:none;backdrop-filter:none;background:rgba(14,19,34,.72)}
+  body.lite .bg.kb{animation:none}
+
+  /* ---------- clock ---------- */
+  .clock{padding:.4em .4em 0 .6em;
+    text-shadow:0 .1em .9em rgba(0,0,0,.85), 0 0 .2em rgba(0,0,0,.7)}
+  .time{font-size:calc(min(18vh,11vw) * var(--clock-scale,1));font-weight:700;letter-spacing:-.02em;line-height:1;color:#fff;
+    font-variant-numeric:tabular-nums}
+  .time small{font-size:.32em;font-weight:600;color:#dbe6f7;margin-left:.25em;vertical-align:top;
+    position:relative;top:.25em}
+  .date{font-size:1.85em;font-weight:600;margin-top:.35em;color:#fff;letter-spacing:.01em}
+
+  /* ---------- weather ---------- */
+  .weather{padding:1.1em 1.3em}
+  .wx-top{display:flex;align-items:center;justify-content:space-between;gap:1em}
+  .wx-temp{font-size:4.2em;font-weight:200;line-height:1}
+  .wx-temp sup{font-size:.4em;font-weight:300;vertical-align:top;position:relative;top:.2em}
+  .wx-icon{font-size:3.6em;line-height:1}
+  .wx-meta{flex:1;min-width:0;padding-left:.4em}
+  .wx-desc{font-size:1.3em;font-weight:500}
+  .wx-place{font-size:.95em;color:#c4cfe2;margin-top:.15em}
+  .wx-details{display:flex;gap:1.4em;margin-top:.7em;font-size:1.05em;color:#c4cfe2}
+  .wx-details b{color:var(--text);font-weight:500}
+  .wx-days{display:grid;grid-template-columns:repeat(5,1fr);gap:.4em;margin-top:.9em;
+    padding-top:.9em;border-top:1px solid var(--line)}
+  .wx-day{text-align:center;font-size:1em}
+  .wx-day .d{color:#c4cfe2;text-transform:uppercase;letter-spacing:.06em;font-size:.85em}
+  .wx-day.today .d{color:var(--accent2)}
+  .wx-day .i{font-size:1.7em;margin:.2em 0}
+  .wx-day .t b{font-weight:600}
+  .wx-day .t span{color:var(--muted);margin-left:.3em}
+  .wx-day .r{font-size:.9em;color:var(--accent);margin-top:.1em;min-height:1em}
+
+  /* ---------- schedule ---------- */
+  .schedule{padding:1.1rem 1.3rem;display:flex;flex-direction:column;min-height:0}
+  .sec-title{font-size:.9rem;text-transform:uppercase;letter-spacing:.16em;color:#c4cfe2;
+    margin-bottom:.7rem;display:flex;justify-content:space-between}
+  .sec-title span:first-child{white-space:nowrap}
+  .sec-title span:last-child{text-transform:none;letter-spacing:0;text-align:right;
+    max-width:50%;font-size:.7rem;line-height:1.3}
+  #events{flex:1;min-height:0;overflow:hidden;
+    -webkit-mask-image:linear-gradient(180deg,#000 88%,transparent);
+    mask-image:linear-gradient(180deg,#000 88%,transparent)}
+  .day-head{display:flex;align-items:baseline;gap:.6rem;margin:.9rem 0 .45rem}
+  .day-head:first-child{margin-top:0}
+  .day-head .n{font-size:2.4rem;font-weight:400;line-height:1}
+  .day-head .l{font-size:1.2rem;font-weight:500;color:#c4cfe2}
+  .day-head.today .l{color:var(--accent2)}
+  .ev{display:grid;grid-template-columns:4.1rem 1.9rem minmax(0,1fr);align-items:center;gap:.3rem;
+    padding:.4rem .8rem;margin-bottom:.3rem;border-radius:.7rem;
+    background:rgba(255,255,255,.08);border-left:.28rem solid var(--accent)}
+  .ev .tm{font-size:1.2rem;font-variant-numeric:tabular-nums;font-weight:700;color:var(--accent)}
+  .ev .ic{text-align:center}
+  .ev .ti{min-width:0}
+  .ev .lg{display:block;font-size:.72rem;font-weight:600;letter-spacing:.1em;text-transform:uppercase;
+    color:#aebbd0;line-height:1.25}
+  .ev .mt{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;
+    font-size:1.2rem;font-weight:500;line-height:1.2}   /* long match names wrap onto a 2nd line */
+  .ev.past{opacity:.42}
+  .ev.next{background:rgba(124,196,255,.2);border-left-color:var(--accent2)}
+  .ev.next .tm{color:var(--accent2)}
+  /* a match that is on right now: green row edge + a small "LIVE" tag under the time */
+  .ev.live{background:rgba(74,222,128,.16);border-left-color:#4ade80}
+  .ev.live .tm{color:#4ade80}
+  .live-tag{display:block;font-size:.66rem;font-weight:800;letter-spacing:.1em;line-height:1.1;color:#4ade80}
+  .live-tag::before{content:"";display:inline-block;width:.5em;height:.5em;margin-right:.35em;
+    border-radius:50%;background:currentColor;vertical-align:.04em;animation:livepulse 1.6s ease-in-out infinite}
+  @keyframes livepulse{50%{opacity:.25}}
+  body.lite .live-tag::before{animation:none}      /* static dot on a Pi 3 */
+  /* your highlighted team (see highlightWords in the settings) */
+  .ev.hot{border-left-color:var(--hot)}
+  .ev.hot .tm,.ev.hot .mt,.ev.hot .lg{color:var(--hot)}
+  .ev.hot .mt,.ev.hot .tm{font-weight:800}
+  .ev.hot .lg{font-weight:800}
+  .empty{color:var(--muted);font-size:1rem;padding:.3rem .2rem}
+
+  /* ---------- icons (drawn as images, so they work without emoji fonts) ---------- */
+  svg.ic{width:1em;height:1em;display:inline-block;vertical-align:-.17em;fill:none;stroke:currentColor;
+    stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;overflow:visible}
+  svg.ic .s{stroke:var(--accent2)}
+  svg.ic .w{stroke:var(--accent)}
+  svg.ic .f{fill:currentColor;stroke:none}
+  .ev .ic svg{width:1.5rem;height:1.5rem;vertical-align:middle}
+
+  /* ---------- news ---------- */
+  .news{grid-column:1 / -1;padding:.7rem 1.2rem;position:relative;overflow:hidden;height:7.9rem}  /* fixed height, so the page never jumps between headlines */
+  .news-body{transition:opacity .45s ease}
+  .news-body.out{opacity:0}
+  .news .src{font-size:.8rem;font-weight:600;text-transform:uppercase;letter-spacing:.16em;color:var(--accent2)}
+  .news .hl{font-size:1.5rem;font-weight:700;line-height:1.2;margin-top:.15rem;overflow:hidden;
+    display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}   /* up to 2 lines */
+  .news .sum{font-size:1rem;color:#c4cfe2;margin-top:.2rem;
+    overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .news .sum:empty{display:none}
+  body.nosum .news{height:6.2rem}
+  .bar{position:absolute;left:0;bottom:0;height:.2rem;background:var(--accent);width:100%;
+    transform:scaleX(0);transform-origin:0 50%;will-change:transform}
+</style>
+</head>
+
+<body>
+
+<div id="bg">
+  <div class="bg" id="bgA"></div>
+  <div class="bg" id="bgB"></div>
+  <div class="shade"></div>
+</div>
+<div id="night"></div>
+
+<main id="app">
+  <section class="left">
+    <div class="clock">
+      <div class="time"><span id="hm">--:--</span><small id="sec"></small></div>
+      <div class="date" id="date"></div>
+    </div>
+
+    <div class="card weather">
+      <div class="wx-top">
+        <div class="wx-temp" id="wxTemp">--</div>
+        <div class="wx-meta">
+          <div class="wx-desc" id="wxDesc">Loading weather...</div>
+          <div class="wx-place" id="wxPlace"></div>
+        </div>
+        <div class="wx-icon" id="wxIcon"></div>
+      </div>
+      <div class="wx-details" id="wxDetails"></div>
+      <div class="wx-days" id="wxDays"></div>
+    </div>
+  </section>
+
+  <section class="card schedule">
+    <div class="sec-title"><span id="calTitle">Schedule</span><span id="calNote"></span></div>
+    <div id="events"></div>
+  </section>
+
+  <section class="card news">
+    <div class="news-body" id="newsBody">
+      <div class="src" id="newsSrc">News</div>
+      <div class="hl" id="newsHl">Loading headlines...</div>
+      <div class="sum" id="newsSum"></div>
+    </div>
+    <div class="bar" id="newsBar"></div>
+  </section>
+</main>
+
+<script>
+/* ==========================================================================
+   SETTINGS  -  change things here. Keep the quotes "like this" and commas.
+   ========================================================================== */
+const SETTINGS = {
+
+  /* ---- WEATHER ---- */
+  placeName: "Kraków",        // just a label shown on screen
+  latitude:  50.0647,         // find yours: search "my city latitude longitude"
+  longitude: 19.9450,
+  units: "C",                 // "C" for Celsius, "F" for Fahrenheit
+
+  /* ---- YOUR FOOTBALL / SPORTS CALENDAR ----
+     In Google Calendar: Settings > click your calendar > "Integrate calendar"
+     > copy "Secret address in iCal format" (ends with .ics) and paste it below.
+     Leave it empty ("") to see example events so you can check the design. */
+  calendarUrl: "https://api.icalmerge.com/calendar/ae8a3015-06b3-48d2-8f34-7bd17c610462.ics",
+  calendarTitle: "Match day schedule",
+  daysAhead: 3,               // how many days to show
+  liveTag: true,              // true = mark a match that is on right now with a green dot and "LIVE" (from kick-off until 2 hours later)
+  hidePastMatches: true,      // true = remove matches that already started (2 hours after kick-off); false = keep them, greyed
+  schedulePageSeconds: 8,     // if there are more matches than fit, flip to the next page every this many seconds
+
+  /* Highlight your team: matching matches are shown in bold and in the colour below.
+     highlightWords     = any match whose title contains one of these words
+     highlightCalendars = any match from a calendar whose name starts the title, like "AFC: ..."
+     Leave a list empty ( [] ) to switch that rule off. */
+  highlightWords: ["Arsenal"],
+  highlightCalendars: ["AFC"],
+  highlightColor: "#ff5a5f",  // a bright red that stays readable on the dark background
+
+  /* Browsers often block reading calendars directly, so the dashboard tries
+     these routes one after another until one works. "" means "directly".
+     You can add or remove lines; the order is the order they are tried. */
+  corsProxies: [
+    "",
+    "https://corsproxy.io/?url=",
+    "https://api.allorigins.win/raw?url=",
+    "https://api.codetabs.com/v1/proxy?quest="
+  ],
+
+  /* Little icons by keyword in the event title (first match wins).
+     Icon names you can use: ball, flag, tennis, basket, rugby, calendar */
+  icons: [
+    [/formula|f1|grand prix/i, "flag"],
+    [/tennis|atp|wta/i,        "tennis"],
+    [/nba|basket/i,            "basket"],
+    [/nfl|rugby/i,             "rugby"],
+    [/.*/,                     "ball"]
+  ],
+
+  /* ---- NEWS ---- (add or remove feeds; any RSS link works) */
+  newsFeeds: [
+    { name: "BBC News",   url: "https://feeds.bbci.co.uk/news/rss.xml" },
+    { name: "BBC Sport",  url: "https://feeds.bbci.co.uk/sport/football/rss.xml" },
+    { name: "Euronews",   url: "https://www.euronews.com/rss" }
+  ],
+  newsPerFeed: 8,
+  newsSeconds: 12,            // seconds each headline stays on screen
+
+  /* ---- WALLPAPERS ----
+     Option A (default): random nice photos from the internet.
+     Option B: your own photos. Make a folder called "wallpapers" next to this
+     file, put photos in it, and list them like:  "wallpapers/1.jpg", "wallpapers/2.jpg"  */
+  wallpapers: [
+    "https://picsum.photos/seed/dash-a/1920/1080",
+    "https://picsum.photos/seed/dash-b/1920/1080",
+    "https://picsum.photos/seed/dash-c/1920/1080",
+    "https://picsum.photos/seed/dash-d/1920/1080",
+    "https://picsum.photos/seed/dash-e/1920/1080",
+    "https://picsum.photos/seed/dash-f/1920/1080",
+    "https://picsum.photos/seed/dash-g/1920/1080",
+    "https://picsum.photos/seed/dash-h/1920/1080"
+  ],
+  wallpaperSeconds: 45,       // time between wallpaper changes
+  wallpaperWidth: 1280,       // photo size in pixels. Smaller = faster on a Pi 3. Use 1920 on a strong computer.
+  shuffleWallpapers: true,
+
+  /* Season mode: photos are fetched online to match the time of year
+     (Wikimedia Commons "Featured pictures", free to use, no account needed).
+     If the internet is down, the list above is used instead.
+     Set seasonalWallpapers to false to always use the list above. */
+  seasonalWallpapers: true,
+  hemisphere: "north",        // "north" or "south" (south has opposite seasons)
+  season: "auto",             // "auto" follows the date. Or force one: "winter", "autumn", "spring", "summer", "christmas"
+  winterFrom: "11-20",        // winter photos start on this date (month-day). Default is earlier than the calendar winter.
+  christmasWallpapers: true,  // Christmas photos between the two dates below
+  christmasFrom: "12-01",
+  christmasUntil: "01-06",
+  seasonSearch: {             // what to search for in each season - change to taste
+    christmas: ["Christmas market", "Christmas lights", "Christmas tree", "snowy village", "snow covered village"],
+    winter: ["snow landscape", "frozen lake winter", "snowy forest", "winter mountains"],
+    spring: ["spring blossom", "meadow flowers landscape", "spring forest green", "cherry blossom"],
+    summer: ["summer beach", "summer mountains lake", "sunset landscape coast", "wheat field summer"],
+    autumn: ["autumn forest", "autumn leaves landscape", "autumn lake mist", "fall foliage"]
+  },
+
+  /* ---- LOOK & PERFORMANCE ---- */
+  locale: "en-GB",            // 24-hour clock, day names in English
+  showSeconds: true,
+  textSize: 1.5,              // size of the calendar and news text: 1.2 = medium, 1.5 = large (default), 1.8 = very large
+  weatherSize: 1.1,           // size of the date and weather text (same scale as above). The page shrinks it
+                              // automatically if it would not fit on your screen.
+  newsSummary: false,         // true = also show a short summary line under each headline (more crowded)
+  liteMode: true,             // true = lighter and smoother on a Raspberry Pi 3 / old laptop (no blur, no slow zoom)
+  nightDim: 0.7,              // 0 = off, 0.7 = dark at night (saves your eyes)
+  nightStartHour: 0,          // dim from 00:00 (midnight) ...
+  nightEndHour: 6             // ... until 06:00
+};
+/* ========================= end of settings ================================ */
+
+
+const C = SETTINGS;
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const store = {
+  get(k){ try{ return localStorage.getItem(k); }catch(e){ return null; } },
+  set(k,v){ try{ localStorage.setItem(k,v); }catch(e){} }
+};
+const pad = n => String(n).padStart(2,'0');
+const hhmm = d => pad(d.getHours()) + ":" + pad(d.getMinutes());
+
+if (C.liteMode) document.body.classList.add('lite');
+document.documentElement.style.setProperty('--text-scale', C.textSize || 1.5);
+document.documentElement.style.setProperty('--wx-scale', C.weatherSize || 1.1);
+document.documentElement.style.setProperty('--hot', C.highlightColor || "#ff5a5f");
+if (!C.newsSummary) document.body.classList.add('nosum');
+document.documentElement.style.setProperty('--wp-dur', (C.wallpaperSeconds + 3) + 's');
+
+/* ------------------------------ CLOCK -------------------------------------- */
+function tick(){
+  const n = new Date();
+  $('#hm').textContent = hhmm(n);
+  $('#sec').textContent = C.showSeconds ? pad(n.getSeconds()) : "";
+  const dateStr = n.toLocaleDateString(C.locale, {weekday:'long', day:'numeric', month:'long'});
+  if ($('#date').textContent !== dateStr) $('#date').textContent = dateStr;
+}
+setInterval(tick, 1000); tick();
+
+/* ------------------------------ NIGHT DIM ---------------------------------- */
+function checkNight(){
+  const h = new Date().getHours(), s = C.nightStartHour, e = C.nightEndHour;
+  const night = s > e ? (h >= s || h < e) : (h >= s && h < e);
+  $('#night').style.opacity = night ? C.nightDim : 0;
+}
+setInterval(checkNight, 60000); checkNight();
+
+/* ------------------------------ WALLPAPER ---------------------------------- */
+function currentSeason(now){
+  now = now || new Date();
+  if (C.season && C.season !== "auto") return C.season;                 // you chose one by hand
+  const m = now.getMonth();                                              // 0 = January
+  const md = pad(m + 1) + "-" + pad(now.getDate());                      // e.g. "11-28"
+  const from = C.christmasFrom || "12-01", until = C.christmasUntil || "01-06";
+  const xmas = from <= until ? (md >= from && md <= until) : (md >= from || md <= until);
+  if (C.christmasWallpapers && xmas) return "christmas";
+  let north = m >= 2 && m <= 4 ? "spring" : m >= 5 && m <= 7 ? "summer" : m >= 8 && m <= 10 ? "autumn" : "winter";
+  if (C.hemisphere !== "south" && m === 10 && md >= (C.winterFrom || "11-20")) north = "winter";   // early winter
+  if (C.hemisphere === "south") return { spring:"autumn", summer:"winter", autumn:"spring", winter:"summer" }[north];
+  return north;
+}
+
+// Picks good wide landscape photos out of a Wikimedia Commons reply
+function pickCommonsImages(json){
+  const pages = json && json.query && json.query.pages ? Object.values(json.query.pages) : [];
+  const out = [];
+  for (const p of pages){
+    const ii = p.imageinfo && p.imageinfo[0];
+    if (!ii || !/jpeg/i.test(ii.mime || "")) continue;
+    if (ii.width < 1600 || ii.height < 900) continue;
+    const ratio = ii.width / ii.height;
+    if (ratio < 1.4 || ratio > 2.1) continue;            // skip portrait/square shots
+    out.push(ii.thumburl || ii.url);
+  }
+  return out;
+}
+
+async function seasonalList(){
+  const season = currentSeason();
+  const key = season + "|" + new Date().toISOString().slice(0, 10);
+  let cached = null;
+  try{ cached = JSON.parse(store.get("wpSeason") || "null"); }catch(e){}
+  if (cached && cached.key === key && cached.list.length) return cached.list;     // already fetched today
+
+  const all = [];
+  // Christmas photos are rarer, so winter photos are mixed in to make sure there are enough
+  const queries = (C.seasonSearch[season] || []).concat(season === "christmas" ? (C.seasonSearch.winter || []) : []);
+  for (const q of queries){
+    try{
+      const url = "https://commons.wikimedia.org/w/api.php?action=query&format=json&origin=*" +
+        "&generator=search&gsrnamespace=6&gsrlimit=50" +
+        "&gsrsearch=" + encodeURIComponent(q + ' filetype:bitmap incategory:"Featured pictures on Wikimedia Commons"') +
+        "&prop=imageinfo&iiprop=" + encodeURIComponent("url|size|mime") + "&iiurlwidth=" + C.wallpaperWidth;
+      const r = await fetch(url);
+      pickCommonsImages(await r.json()).forEach(u => { if (!all.includes(u)) all.push(u); });
+    }catch(e){}
+  }
+  if (all.length){ store.set("wpSeason", JSON.stringify({ key, list: all })); return all; }
+  if (cached && cached.key.split("|")[0] === season) return cached.list;          // offline: last copy of this season
+  return [];
+}
+
+(function wallpapers(){
+  // shrink the built-in internet photos to the chosen size (your own files are left as they are)
+  let list = C.wallpapers.map(u => u.replace("/1920/1080", "/" + C.wallpaperWidth + "/" + Math.round(C.wallpaperWidth * 9 / 16)));
+  const shuffle = a => { if (C.shuffleWallpapers) a.sort(() => Math.random() - .5); return a; };
+  shuffle(list);
+  const layers = [$('#bgA'), $('#bgB')];
+  let idx = -1, front = 1, fails = 0;
+
+  function next(){
+    if (!list.length) return;
+    idx = (idx + 1) % list.length;
+    const url = list[idx];
+    const img = new Image();
+    img.onload = () => {
+      fails = 0;
+      const incoming = layers[1 - front], outgoing = layers[front];
+      incoming.style.backgroundImage = 'url("' + url + '")';
+      incoming.classList.remove('kb'); void incoming.offsetWidth; incoming.classList.add('kb');
+      incoming.classList.add('show');
+      outgoing.classList.remove('show');
+      setTimeout(() => outgoing.classList.remove('kb'), 3000);
+      front = 1 - front;
+    };
+    img.onerror = () => { if (++fails <= list.length) setTimeout(next, 1500); };
+    img.src = url;
+  }
+  next();                                                // show something straight away
+  setInterval(next, C.wallpaperSeconds * 1000);
+
+  if (C.seasonalWallpapers){                             // then switch to this season's photos
+    seasonalList().then(l => {
+      if (l.length >= 6){ list = shuffle(l.slice()); idx = -1; fails = 0; next(); }
+    }).catch(() => {});
+  }
+})();
+
+/* ------------------------------ ICONS ---------------------------------------
+   Drawn by the dashboard itself, so no emoji font is needed (the Raspberry Pi has none). */
+const CLOUD = '<path d="M7 19h10.5a4 4 0 0 0 .6-7.95 6 6 0 0 0-11.5 1.4A3.3 3.3 0 0 0 7 19z"/>';
+const ICONS = {
+  sun: '<g class="s"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/></g>',
+  moon: '<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/>',
+  cloud: CLOUD,
+  partly: '<g class="s"><circle cx="7" cy="7" r="2.8"/><path d="M7 1.6v1.2M1.6 7h1.2M3.2 3.2l.85.85M10.8 3.2l-.85.85"/></g><g transform="translate(4 4) scale(.8)">' + CLOUD + '</g>',
+  fog: '<path d="M4 8h16M3 12h18M5 16h14M8 20h8"/>',
+  rain: '<g transform="translate(0 -3)">' + CLOUD + '</g><g class="w"><path d="M8 18.5l-1 2.5M12.5 18.5l-1 2.5M17 18.5l-1 2.5"/></g>',
+  snow: '<g transform="translate(0 -3)">' + CLOUD + '</g><g class="w" stroke-width="2.6"><path d="M8 19.5h.01M12 21h.01M16 19.5h.01M10 17.8h.01M14 17.8h.01"/></g>',
+  storm: '<g transform="translate(0 -3)">' + CLOUD + '</g><path class="s" d="M12.8 14.5l-3 4.5h3.6l-1.8 3.5"/>',
+  drop: '<path class="w" d="M12 3.5C9.2 7.6 6.5 10.6 6.5 14.3a5.5 5.5 0 0 0 11 0c0-3.7-2.7-6.7-5.5-10.8z"/>',
+  wind: '<path d="M9.6 4.6A2 2 0 1 1 11 8H2M12.6 19.4A2 2 0 1 0 14 16H2M17.7 7.7A2.5 2.5 0 1 1 19.5 12H2"/>',
+  sunrise: '<g class="s"><path d="M17 18a5 5 0 0 0-10 0M12 2v7M4.2 10.2l1.4 1.4M1 18h2M21 18h2M18.4 11.6l1.4-1.4M8 6l4-4 4 4"/></g><path d="M23 22H1"/>',
+  sunset: '<g class="s"><path d="M17 18a5 5 0 0 0-10 0M12 9v9M4.2 10.2l1.4 1.4M1 18h2M21 18h2M18.4 11.6l1.4-1.4M16 5l-4 4-4-4"/></g><path d="M23 22H1"/>',
+  ball: '<circle cx="12" cy="12" r="9"/><path class="f" d="M12 8.2l3.6 2.6-1.4 4.2H9.8l-1.4-4.2z"/><path d="M12 8.2V3.2M15.6 10.8l4.7-1.6M14.2 15l2.9 4M9.8 15l-2.9 4M8.4 10.8L3.7 9.2"/>',
+  flag: '<path d="M5 21V3"/><path d="M5 4h14v9H5z"/><path class="f" d="M5 4h3.5v3H5zM12 4h3.5v3H12zM8.5 7H12v3H8.5zM15.5 7H19v3h-3.5zM5 10h3.5v3H5zM12 10h3.5v3H12z"/>',
+  tennis: '<circle cx="12" cy="12" r="9"/><path d="M5.6 5.6C9 9 9 15 5.6 18.4M18.4 5.6C15 9 15 15 18.4 18.4"/>',
+  basket: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3v18M5.6 5.6c3.5 3.5 3.5 9.3 0 12.8M18.4 5.6c-3.5 3.5-3.5 9.3 0 12.8"/>',
+  rugby: '<ellipse cx="12" cy="12" rx="10" ry="6" transform="rotate(-45 12 12)"/><path d="M9.5 14.5l5-5M10.5 11.5l2 2M12.5 13.5l-2 -2"/>',
+  calendar: '<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/>'
+};
+function ico(name){
+  return '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">' + (ICONS[name] || ICONS.calendar) + '</svg>';
+}
+
+/* ------------------------------ WEATHER ------------------------------------ */
+const WMO = {
+  0:["Clear sky","sun"],1:["Mostly clear","partly"],2:["Partly cloudy","partly"],3:["Overcast","cloud"],
+  45:["Fog","fog"],48:["Freezing fog","fog"],
+  51:["Light drizzle","rain"],53:["Drizzle","rain"],55:["Heavy drizzle","rain"],
+  56:["Freezing drizzle","rain"],57:["Freezing drizzle","rain"],
+  61:["Light rain","rain"],63:["Rain","rain"],65:["Heavy rain","rain"],
+  66:["Freezing rain","rain"],67:["Freezing rain","rain"],
+  71:["Light snow","snow"],73:["Snow","snow"],75:["Heavy snow","snow"],77:["Snow grains","snow"],
+  80:["Showers","rain"],81:["Showers","rain"],82:["Heavy showers","rain"],
+  85:["Snow showers","snow"],86:["Snow showers","snow"],
+  95:["Thunderstorm","storm"],96:["Thunderstorm, hail","storm"],99:["Thunderstorm, hail","storm"]
+};
+const wmo = code => WMO[code] || ["-","cloud"];
+const compass = deg => ["N","NE","E","SE","S","SW","W","NW"][Math.round(deg / 45) % 8];
+
+function drawWeather(j){
+  const cur = j.current, d = j.daily;
+  let [desc, icon] = wmo(cur.weather_code);
+  if (cur.weather_code === 0 && !cur.is_day) icon = "moon";
+  const unit = C.units === "F" ? "°F" : "°C";
+  $('#wxTemp').innerHTML = Math.round(cur.temperature_2m) + "<sup>" + unit.slice(0,1) + "</sup>";
+  $('#wxDesc').textContent = desc;
+  $('#wxPlace').textContent = C.placeName + " · feels like " + Math.round(cur.apparent_temperature) + "°";
+  $('#wxIcon').innerHTML = ico(icon);
+
+  const now = new Date();
+  const sr = new Date(d.sunrise[0]), ss = new Date(d.sunset[0]);
+  let sun;
+  if (now < sr) sun = ico("sunrise") + " Sunrise <b>" + hhmm(sr) + "</b>";
+  else if (now < ss) sun = ico("sunset") + " Sunset <b>" + hhmm(ss) + "</b>";
+  else sun = ico("sunrise") + " Sunrise <b>" + hhmm(new Date(d.sunrise[1])) + "</b>";
+  $('#wxDetails').innerHTML =
+    "<span>" + ico("wind") + " <b>" + Math.round(cur.wind_speed_10m) + " m/s</b> " + compass(cur.wind_direction_10m) + "</span>" +
+    "<span>" + sun + "</span>";
+
+  let html = "";
+  for (let i = 0; i < d.time.length; i++){
+    const label = i === 0 ? "Today" : new Date(d.time[i] + "T12:00").toLocaleDateString(C.locale, {weekday:'short'});
+    const rain = d.precipitation_probability_max[i];
+    html += '<div class="wx-day' + (i === 0 ? ' today' : '') + '">' +
+      '<div class="d">' + esc(label) + '</div>' +
+      '<div class="i">' + ico(wmo(d.weather_code[i])[1]) + '</div>' +
+      '<div class="t"><b>' + Math.round(d.temperature_2m_max[i]) + '°</b><span>' + Math.round(d.temperature_2m_min[i]) + '°</span></div>' +
+      '<div class="r">' + (rain != null ? ico("drop") + " " + rain + "%" : "") + '</div></div>';
+  }
+  $('#wxDays').innerHTML = html;
+  fitLayout();
+}
+
+async function loadWeather(){
+  try{
+    const url = "https://api.open-meteo.com/v1/forecast?latitude=" + C.latitude + "&longitude=" + C.longitude +
+      "&current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m,wind_direction_10m,is_day" +
+      "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset" +
+      "&timezone=auto&wind_speed_unit=ms&forecast_days=5" +
+      "&temperature_unit=" + (C.units === "F" ? "fahrenheit" : "celsius");
+    const r = await fetch(url);
+    if (!r.ok) throw new Error("weather http " + r.status);
+    const j = await r.json();
+    store.set("wx", JSON.stringify(j));
+    drawWeather(j);
+  }catch(e){
+    const cached = store.get("wx");
+    if (cached){ try{ drawWeather(JSON.parse(cached)); return; }catch(_){} }
+    $('#wxDesc').textContent = "Weather unavailable (no internet?)";
+  }
+}
+loadWeather(); setInterval(loadWeather, 15 * 60 * 1000);
+
+/* ------------------------------ CALENDAR ----------------------------------- */
+function zonedToDate(y, mo, d, h, mi, tz){
+  const guess = Date.UTC(y, mo - 1, d, h, mi);
+  try{
+    const f = new Intl.DateTimeFormat('en-US', {timeZone: tz, hourCycle: 'h23',
+      year:'numeric', month:'numeric', day:'numeric', hour:'numeric', minute:'numeric'});
+    const p = {};
+    f.formatToParts(new Date(guess)).forEach(x => p[x.type] = x.value);
+    const asUTC = Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour % 24, +p.minute);
+    return new Date(guess - (asUTC - guess));
+  }catch(e){ return new Date(y, mo - 1, d, h, mi); }
+}
+
+function parseICSDate(val, params){
+  const m = val.match(/^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2})?(Z)?)?$/);
+  if (!m) return null;
+  const y = +m[1], mo = +m[2], d = +m[3];
+  if (m[4] === undefined) return { date: new Date(y, mo - 1, d), allDay: true };
+  const h = +m[4], mi = +m[5];
+  if (m[7]) return { date: new Date(Date.UTC(y, mo - 1, d, h, mi)), allDay: false };
+  const tzp = params.find(p => /^TZID=/i.test(p));
+  if (tzp) return { date: zonedToDate(y, mo, d, h, mi, tzp.slice(5)), allDay: false };
+  return { date: new Date(y, mo - 1, d, h, mi), allDay: false };
+}
+
+// Removes emoji from text (the Raspberry Pi has no emoji font, so they would show as empty boxes).
+function noEmoji(s){
+  return s.replace(/[\p{Extended_Pictographic}️‍]/gu, "").replace(/\s{2,}/g, " ").trim();
+}
+
+// Some calendar feeds contain accents that were saved wrongly (e.g. "AtlÃ©tico").
+// This puts them back to normal ("Atlético").
+function fixText(s){
+  return s.replace(/[Â-ô][\u0080-¿]+/g, m => {
+    try{ return new TextDecoder("utf-8", {fatal: true}).decode(Uint8Array.from(m, c => c.charCodeAt(0))); }
+    catch(e){ return m; }
+  });
+}
+
+function parseICS(text){
+  text = text.replace(/\r?\n[ \t]/g, "");           // unfold long lines
+  const out = []; let ev = null;
+  for (const line of text.split(/\r?\n/)){
+    if (line === "BEGIN:VEVENT"){ ev = {}; continue; }
+    if (line === "END:VEVENT"){ if (ev && ev.start) out.push(ev); ev = null; continue; }
+    if (!ev) continue;
+    const i = line.indexOf(":"); if (i < 0) continue;
+    const parts = line.slice(0, i).split(";"), name = parts[0].toUpperCase(), val = line.slice(i + 1);
+    if (name === "SUMMARY"){
+      ev.title = noEmoji(fixText(val.replace(/\\n/gi, " ").replace(/\\([,;])/g, "$1").replace(/\\\\/g, "\\")));
+    } else if (name === "DTSTART"){
+      const r = parseICSDate(val, parts.slice(1));
+      if (r){ ev.start = r.date; ev.allDay = r.allDay; }
+    }
+  }
+  return out;
+}
+
+function demoEvents(){
+  const t = new Date(); t.setSeconds(0, 0);
+  const at = (dayOffset, h, m) => new Date(t.getFullYear(), t.getMonth(), t.getDate() + dayOffset, h, m);
+  const e = (d, h, m, title) => ({ start: at(d, h, m), title, allDay: false });
+  return [
+    e(0, 14, 0,  "LaLiga: FC Barcelona vs Villarreal"),
+    e(0, 15, 0,  "EPL: Hull City v Brighton"),
+    e(0, 17, 30, "EPL: Liverpool v Manchester United"),
+    e(0, 21, 0,  "LaLiga: Getafe vs Atlético Madrid"),
+    e(1, 20, 45, "Champions League: Example FC v Sample United"),
+    e(3, 19, 0,  "Tennis: Example Open final"),
+    e(5, 5, 0,   "Formula 1: Example Grand Prix - Race")
+  ];
+}
+
+/* A saved copy of your upcoming matches, used only if the live calendar can't be reached. */
+const EMBEDDED_CAL = /*EMBED_START*/{"text":"BEGIN:VCALENDAR\nVERSION:2.0\nBEGIN:VEVENT\nDTSTART:20261227T190000Z\nSUMMARY:AFC: Crystal Palace vs Arsenal (A)\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20261206T163000Z\nSUMMARY:AFC: Tottenham Hotspur vs Arsenal (A)\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20261213T140000Z\nSUMMARY:AFC: Arsenal vs Bournemouth (H)\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20270102T150000Z\nSUMMARY:AFC: Arsenal vs Ipswich Town (H)\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20270206T150000Z\nSUMMARY:AFC: Arsenal vs Liverpool (H)\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20270210T200000Z\nSUMMARY:AFC: Ipswich Town vs Arsenal (A)\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20270220T150000Z\nSUMMARY:AFC: Arsenal vs Fulham (H)\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20261124T200000Z\nSUMMARY:AFC: Arsenal vs Borussia Dortmund (H)\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20261209T200000Z\nSUMMARY:AFC: Arsenal vs Real Madrid (H)\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20270120T200000Z\nSUMMARY:AFC: Real Betis vs Arsenal (A)\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20270127T200000Z\nSUMMARY:AFC: Arsenal vs Sabah (H)\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20261202T201500Z\nSUMMARY:AFC: Brentford vs Arsenal (A)\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20261230T193000Z\nSUMMARY:AFC: Fulham vs Arsenal (A)\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20261220T163000Z\nSUMMARY:AFC: Arsenal vs Manchester United (H)\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20270116T150000Z\nSUMMARY:AFC: Hull City vs Arsenal (A)\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20261129T163000Z\nSUMMARY:AFC: Arsenal vs Manchester City (H)\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20261216T200000Z\nSUMMARY:AFC: Inter Women vs Arsenal Women (A) | UEFA Women's Champions League\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20261122T143000Z\nSUMMARY:AFC: Arsenal Women vs West Ham United Women (H)\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20261211T190000Z\nSUMMARY:AFC: Everton Women vs Arsenal Women (A)\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20261220T120000Z\nSUMMARY:AFC: Charlton Athletic Women vs Arsenal Women (A)\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20270110T123000Z\nSUMMARY:AFC: Arsenal Women vs Brighton & Hove Albion Women (H)\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20270121T190000Z\nSUMMARY:AFC: Arsenal Women vs Liverpool Women (H)\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20270124T140000Z\nSUMMARY:AFC: London City Lionesses Women vs Arsenal Women (A)\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20270130T173000Z\nSUMMARY:AFC: Arsenal Women vs Manchester City Women (H)\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20270214T140000Z\nSUMMARY:AFC: Crystal Palace Women vs Arsenal Women (A)\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20270207T140000Z\nSUMMARY:AFC: Birmingham City Women vs Arsenal Women (A)\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20270105T193000Z\nSUMMARY:AFC: Arsenal vs Brentford (H)\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20261121T173000Z\nSUMMARY:AFC: Newcastle United vs Arsenal (A)\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20270123T173000Z\nSUMMARY:AFC: Arsenal vs Newcastle United (H)\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20270131T163000Z\nSUMMARY:AFC: Manchester City vs Arsenal (A)\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20261209T190000Z\nSUMMARY:LA Liga: Rayo Vallecano - Athletic de Bilbao\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20261121T130000Z\nSUMMARY:LA Liga: Deportivo AlavÃ©s - RC Deportivo (3-1)\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20261122T130000Z\nSUMMARY:LA Liga: FC Barcelona - Villarreal\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20261122T200000Z\nSUMMARY:LA Liga: Getafe - AtlÃ©tico Madrid\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20261123T200000Z\nSUMMARY:LA Liga: Levante - Elche CF\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20261122T173000Z\nSUMMARY:LA Liga: CA Osasuna - Malaga\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20261122T151500Z\nSUMMARY:LA Liga: Racing de Santander - Real Sociedad\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20261121T151500Z\nSUMMARY:LA Liga: Rayo Vallecano - Valencia (0-1)\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20261121T200000Z\nSUMMARY:LA Liga: Real Madrid - Celta de Vigo (2-1)\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20261121T173000Z\nSUMMARY:LA Liga: Sevilla FC - Real Betis (1-1)\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20261129T173000Z\nSUMMARY:LA Liga: Celta de Vigo - Villarreal\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20261129T151500Z\nSUMMARY:LA Liga: RC Deportivo - FC Barcelona\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20261128T173000Z\nSUMMARY:LA Liga: Elche CF - AtlÃ©tico Madrid\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20261130T200000Z\nSUMMARY:LA Liga: Espanyol - Getafe\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20261127T200000Z\nSUMMARY:LA Liga: Levante - Racing de Santander\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20261128T151500Z\nSUMMARY:LA Liga: Malaga - Athletic de Bilbao\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20261128T130000Z\nSUMMARY:LA Liga: Real Betis - Rayo Vallecano\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20261128T200000Z\nSUMMARY:LA Liga: Real Madrid - Deportivo AlavÃ©s\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20261129T200000Z\nSUMMARY:LA Liga: Real Sociedad - Sevilla FC\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20261129T130000Z\nSUMMARY:LA Liga: Valencia - CA Osasuna\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20261204T200000Z\nSUMMARY:LA Liga: Deportivo AlavÃ©s - Espanyol\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20261206T151500Z\nSUMMARY:LA Liga: Athletic de Bilbao - Real Madrid\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20261206T200000Z\nSUMMARY:LA Liga: AtlÃ©tico Madrid - Real Betis\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20261205T200000Z\nSUMMARY:LA Liga: FC Barcelona - Celta de Vigo\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20261206T173000Z\nSUMMARY:LA Liga: Getafe - Valencia\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20261206T130000Z\nSUMMARY:LA Liga: CA Osasuna - Elche CF\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20261205T130000Z\nSUMMARY:LA Liga: Racing de Santander - RC Deportivo\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20261205T151500Z\nSUMMARY:LA Liga: Rayo Vallecano - Levante\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20261207T200000Z\nSUMMARY:LA Liga: Sevilla FC - Malaga\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20261205T173000Z\nSUMMARY:LA Liga: Villarreal - Real Sociedad\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20261213T200000Z\nSUMMARY:LA Liga: AtlÃ©tico Madrid - Valencia\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20261213T200000Z\nSUMMARY:LA Liga: RC Deportivo - Athletic de Bilbao\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20261213T200000Z\nSUMMARY:LA Liga: Elche CF - Sevilla FC\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20261213T200000Z\nSUMMARY:LA Liga: Espanyol - Celta de Vigo\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20261213T200000Z\nSUMMARY:LA Liga: Levante - Deportivo AlavÃ©s\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20261213T200000Z\nSUMMARY:LA Liga: Malaga - FC Barcelona\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20261213T200000Z\nSUMMARY:LA Liga: Real Betis - Racing de Santander\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20261213T200000Z\nSUMMARY:LA Liga: Real Madrid - CA Osasuna\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20261213T200000Z\nSUMMARY:LA Liga: Real Sociedad - Getafe\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20261213T200000Z\nSUMMARY:LA Liga: Villarreal - Rayo Vallecano\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20261220T200000Z\nSUMMARY:LA Liga: Deportivo AlavÃ©s - Elche CF\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20261220T200000Z\nSUMMARY:LA Liga: Athletic de Bilbao - Real Betis\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20261220T200000Z\nSUMMARY:LA Liga: FC Barcelona - Real Sociedad\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20261220T200000Z\nSUMMARY:LA Liga: Celta de Vigo - AtlÃ©tico Madrid\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20261220T200000Z\nSUMMARY:LA Liga: RC Deportivo - Real Madrid\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20261220T200000Z\nSUMMARY:LA Liga: Getafe - Levante\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20261220T200000Z\nSUMMARY:LA Liga: CA Osasuna - Villarreal\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20261220T200000Z\nSUMMARY:LA Liga: Rayo Vallecano - Malaga\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20261220T200000Z\nSUMMARY:LA Liga: Sevilla FC - Racing de Santander\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20261220T200000Z\nSUMMARY:LA Liga: Valencia - Espanyol\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20270103T200000Z\nSUMMARY:LA Liga: Celta de Vigo - RC Deportivo\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20270103T200000Z\nSUMMARY:LA Liga: Espanyol - FC Barcelona\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20270103T200000Z\nSUMMARY:LA Liga: Levante - Valencia\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20270103T200000Z\nSUMMARY:LA Liga: Malaga - Elche CF\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20270103T200000Z\nSUMMARY:LA Liga: Racing de Santander - Athletic de Bilbao\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20270103T200000Z\nSUMMARY:LA Liga: Rayo Vallecano - AtlÃ©tico Madrid\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20270103T200000Z\nSUMMARY:LA Liga: Real Betis - Deportivo AlavÃ©s\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20270103T200000Z\nSUMMARY:LA Liga: Real Madrid - Getafe\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20270103T200000Z\nSUMMARY:LA Liga: Real Sociedad - CA Osasuna\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20270103T200000Z\nSUMMARY:LA Liga: Villarreal - Sevilla FC\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20270110T200000Z\nSUMMARY:LA Liga: Deportivo AlavÃ©s - Real Sociedad\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20270110T200000Z\nSUMMARY:LA Liga: Athletic de Bilbao - Villarreal\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20270110T200000Z\nSUMMARY:LA Liga: AtlÃ©tico Madrid - Racing de Santander\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20270110T200000Z\nSUMMARY:LA Liga: RC Deportivo - Rayo Vallecano\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20270110T200000Z\nSUMMARY:LA Liga: Elche CF - Getafe\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20270110T200000Z\nSUMMARY:LA Liga: Espanyol - Real Betis\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20270110T200000Z\nSUMMARY:LA Liga: CA Osasuna - FC Barcelona\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20270110T200000Z\nSUMMARY:LA Liga: Real Madrid - Levante\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20270110T200000Z\nSUMMARY:LA Liga: Sevilla FC - Celta de Vigo\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20270110T200000Z\nSUMMARY:LA Liga: Valencia - Malaga\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20270117T200000Z\nSUMMARY:LA Liga: AtlÃ©tico Madrid - Real Sociedad\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20270117T200000Z\nSUMMARY:LA Liga: FC Barcelona - Elche CF\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20270117T200000Z\nSUMMARY:LA Liga: Celta de Vigo - Valencia\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20270117T200000Z\nSUMMARY:LA Liga: Getafe - Athletic de Bilbao\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20270117T200000Z\nSUMMARY:LA Liga: Levante - Espanyol\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20270117T200000Z\nSUMMARY:LA Liga: Malaga - Real Madrid\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20270117T200000Z\nSUMMARY:LA Liga: Racing de Santander - CA Osasuna\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20270117T200000Z\nSUMMARY:LA Liga: Rayo Vallecano - Sevilla FC\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20270117T200000Z\nSUMMARY:LA Liga: Real Betis - RC Deportivo\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20270117T200000Z\nSUMMARY:LA Liga: Villarreal - Deportivo AlavÃ©s\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20270124T200000Z\nSUMMARY:LA Liga: Deportivo AlavÃ©s - FC Barcelona\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20270124T200000Z\nSUMMARY:LA Liga: Athletic de Bilbao - Levante\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20270124T200000Z\nSUMMARY:LA Liga: RC Deportivo - AtlÃ©tico Madrid\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20270124T200000Z\nSUMMARY:LA Liga: Elche CF - Rayo Vallecano\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20270124T200000Z\nSUMMARY:LA Liga: Espanyol - Villarreal\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20270124T200000Z\nSUMMARY:LA Liga: Getafe - CA Osasuna\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20270124T200000Z\nSUMMARY:LA Liga: Racing de Santander - Celta de Vigo\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20270124T200000Z\nSUMMARY:LA Liga: Real Madrid - Real Betis\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20270124T200000Z\nSUMMARY:LA Liga: Real Sociedad - Malaga\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20270124T200000Z\nSUMMARY:LA Liga: Valencia - Sevilla FC\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20270131T200000Z\nSUMMARY:LA Liga: AtlÃ©tico Madrid - Espanyol\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20270131T200000Z\nSUMMARY:LA Liga: FC Barcelona - Valencia\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20270131T200000Z\nSUMMARY:LA Liga: Celta de Vigo - Getafe\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20270131T200000Z\nSUMMARY:LA Liga: Levante - Real Sociedad\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20270131T200000Z\nSUMMARY:LA Liga: Malaga - Deportivo AlavÃ©s\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20270131T200000Z\nSUMMARY:LA Liga: CA Osasuna - RC Deportivo\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20270131T200000Z\nSUMMARY:LA Liga: Rayo Vallecano - Real Madrid\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20270131T200000Z\nSUMMARY:LA Liga: Real Betis - Elche CF\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20270131T200000Z\nSUMMARY:LA Liga: Sevilla FC - Athletic de Bilbao\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20270131T200000Z\nSUMMARY:LA Liga: Villarreal - Racing de Santander\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20270207T200000Z\nSUMMARY:LA Liga: Deportivo AlavÃ©s - Celta de Vigo\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20270207T200000Z\nSUMMARY:LA Liga: Athletic de Bilbao - CA Osasuna\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20261202T203000Z\nSUMMARY:LA Liga: FC Barcelona - AtlÃ©tico Madrid\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20270207T200000Z\nSUMMARY:LA Liga: RC Deportivo - Malaga\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20270207T200000Z\nSUMMARY:LA Liga: Elche CF - Levante\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20270207T200000Z\nSUMMARY:LA Liga: Espanyol - Rayo Vallecano\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20270207T200000Z\nSUMMARY:LA Liga: Getafe - Villarreal\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20270207T200000Z\nSUMMARY:LA Liga: Real Betis - Sevilla FC\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20261202T180000Z\nSUMMARY:LA Liga: Real Sociedad - Real Madrid\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20270207T200000Z\nSUMMARY:LA Liga: Valencia - Racing de Santander\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20270214T200000Z\nSUMMARY:LA Liga: Celta de Vigo - Rayo Vallecano\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20270214T200000Z\nSUMMARY:LA Liga: Elche CF - RC Deportivo\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20270214T200000Z\nSUMMARY:LA Liga: Levante - Malaga\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20270214T200000Z\nSUMMARY:LA Liga: CA Osasuna - AtlÃ©tico Madrid\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20270214T200000Z\nSUMMARY:LA Liga: Racing de Santander - Getafe\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20270214T200000Z\nSUMMARY:LA Liga: Real Madrid - Athletic de Bilbao\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20270214T200000Z\nSUMMARY:LA Liga: Real Sociedad - Real Betis\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20270214T200000Z\nSUMMARY:LA Liga: Sevilla FC - Espanyol\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20270214T200000Z\nSUMMARY:LA Liga: Valencia - Deportivo AlavÃ©s\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20270214T200000Z\nSUMMARY:LA Liga: Villarreal - FC Barcelona\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20261205T173000Z\nSUMMARY:3Lions: England - Ukraine [Friendlies]\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20261230T193000Z\nSUMMARY:EPL: ⚽️ Newcastle United v Nottingham Forest\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20261230T193000Z\nSUMMARY:EPL: ⚽️ Manchester United v Sunderland\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20270103T163000Z\nSUMMARY:EPL: ⚽️ Manchester City v Tottenham Hotspur\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20270107T200000Z\nSUMMARY:EPL: ⚽️ Manchester United v Newcastle United\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20261213T140000Z\nSUMMARY:EPL: ⚽️ Arsenal v AFC Bournemouth\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20261212T173000Z\nSUMMARY:EPL: ⚽️ Manchester City v Chelsea\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20261213T140000Z\nSUMMARY:EPL: ⚽️ Brighton & Hove Albion v Everton\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20261220T140000Z\nSUMMARY:EPL: ⚽️ Sunderland v Crystal Palace\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20261221T200000Z\nSUMMARY:EPL: ⚽️ Chelsea v Aston Villa\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20261205T150000Z\nSUMMARY:EPL: ⚽️ Aston Villa v Crystal Palace\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20261205T150000Z\nSUMMARY:EPL: ⚽️ Leeds United v Ipswich Town\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20261214T200000Z\nSUMMARY:EPL: ⚽️ Hull City v Tottenham Hotspur\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20270206T150000Z\nSUMMARY:EPL: ⚽️ Ipswich Town v Tottenham Hotspur\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20261219T150000Z\nSUMMARY:EPL: ⚽️ AFC Bournemouth v Coventry City\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20270116T150000Z\nSUMMARY:EPL: ⚽️ Manchester City v Nottingham Forest\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20261226T150000Z\nSUMMARY:EPL: ⚽️ Tottenham Hotspur v AFC Bournemouth\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20261226T150000Z\nSUMMARY:EPL: ⚽️ Everton v Sunderland\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20261226T150000Z\nSUMMARY:EPL: ⚽️ Fulham v Brighton & Hove Albion\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20270102T150000Z\nSUMMARY:EPL: ⚽️ Arsenal v Ipswich Town\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20270102T173000Z\nSUMMARY:EPL: ⚽️ AFC Bournemouth v Aston Villa\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20270102T150000Z\nSUMMARY:EPL: ⚽️ Liverpool v Coventry City\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20270116T150000Z\nSUMMARY:EPL: ⚽️ Liverpool v Crystal Palace\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20270116T150000Z\nSUMMARY:EPL: ⚽️ Newcastle United v Fulham\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20270123T150000Z\nSUMMARY:EPL: ⚽️ Fulham v Aston Villa\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20270123T150000Z\nSUMMARY:EPL: ⚽️ Ipswich Town v Hull City\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20270130T150000Z\nSUMMARY:EPL: ⚽️ Aston Villa v Ipswich Town\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20270130T150000Z\nSUMMARY:EPL: ⚽️ Newcastle United v Brighton & Hove Albion\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20270206T150000Z\nSUMMARY:EPL: ⚽️ Arsenal v Liverpool\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20270206T150000Z\nSUMMARY:EPL: ⚽️ Brighton & Hove Albion v Hull City\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20270206T150000Z\nSUMMARY:EPL: ⚽️ Crystal Palace v Coventry City\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20270206T150000Z\nSUMMARY:EPL: ⚽️ Everton v Newcastle United\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20270206T150000Z\nSUMMARY:EPL: ⚽️ Fulham v Manchester City\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20270206T150000Z\nSUMMARY:EPL: ⚽️ Leeds United v AFC Bournemouth\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20270206T150000Z\nSUMMARY:EPL: ⚽️ Manchester United v Chelsea\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20270206T150000Z\nSUMMARY:EPL: ⚽️ Nottingham Forest v Brentford\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20270206T150000Z\nSUMMARY:EPL: ⚽️ Sunderland v Aston Villa\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20270210T200000Z\nSUMMARY:EPL: ⚽️ Aston Villa v AFC Bournemouth\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20270210T200000Z\nSUMMARY:EPL: ⚽️ Coventry City v Liverpool\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20270210T200000Z\nSUMMARY:EPL: ⚽️ Crystal Palace v Brentford\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20270210T200000Z\nSUMMARY:EPL: ⚽️ Everton v Leeds United\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20270210T200000Z\nSUMMARY:EPL: ⚽️ Hull City v Sunderland\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20270210T200000Z\nSUMMARY:EPL: ⚽️ Ipswich Town v Arsenal\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20270210T200000Z\nSUMMARY:EPL: ⚽️ Manchester United v Brighton & Hove Albion\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20270210T200000Z\nSUMMARY:EPL: ⚽️ Newcastle United v Chelsea\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20270220T150000Z\nSUMMARY:EPL: ⚽️ Arsenal v Fulham\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20270220T150000Z\nSUMMARY:EPL: ⚽️ AFC Bournemouth v Crystal Palace\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20270220T150000Z\nSUMMARY:EPL: ⚽️ Brentford v Coventry City\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20270220T150000Z\nSUMMARY:EPL: ⚽️ Brighton & Hove Albion v Tottenham Hotspur\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20270220T150000Z\nSUMMARY:EPL: ⚽️ Chelsea v Ipswich Town\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20270220T150000Z\nSUMMARY:EPL: ⚽️ Leeds United v Aston Villa\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20270220T150000Z\nSUMMARY:EPL: ⚽️ Liverpool v Hull City\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20270220T150000Z\nSUMMARY:EPL: ⚽️ Sunderland v Everton\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20261128T150000Z\nSUMMARY:EPL: ⚽️ Leeds United v Coventry City\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20261128T173000Z\nSUMMARY:EPL: ⚽️ Ipswich Town v Aston Villa\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20270210T200000Z\nSUMMARY:EPL: ⚽️ Fulham v Nottingham Forest\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20270210T200000Z\nSUMMARY:EPL: ⚽️ Tottenham Hotspur v Manchester City\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20270220T150000Z\nSUMMARY:EPL: ⚽️ Manchester City v Newcastle United\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20270220T150000Z\nSUMMARY:EPL: ⚽️ Nottingham Forest v Manchester United\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20270116T150000Z\nSUMMARY:EPL: ⚽️ Hull City v Arsenal\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20261213T163000Z\nSUMMARY:EPL: ⚽️ Coventry City v Aston Villa\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20261213T190000Z\nSUMMARY:EPL: ⚽️ Crystal Palace v Manchester United\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20261212T150000Z\nSUMMARY:EPL: ⚽️ Fulham v Brentford\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20261212T150000Z\nSUMMARY:EPL: ⚽️ Ipswich Town v Newcastle United\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20261212T150000Z\nSUMMARY:EPL: ⚽️ Liverpool v Leeds United\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20261213T140000Z\nSUMMARY:EPL: ⚽️ Sunderland v Nottingham Forest\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20261129T163000Z\nSUMMARY:EPL: ⚽️ Arsenal v Manchester City\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20261219T150000Z\nSUMMARY:EPL: ⚽️ Leeds United v Fulham\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20261202T193000Z\nSUMMARY:EPL: ⚽️ Chelsea v Crystal Palace\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20261206T140000Z\nSUMMARY:EPL: ⚽️ Everton v Fulham\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20261127T200000Z\nSUMMARY:EPL: ⚽️ Nottingham Forest v Chelsea\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20261201T200000Z\nSUMMARY:EPL: ⚽️ Coventry City v Ipswich Town\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20261202T193000Z\nSUMMARY:EPL: ⚽️ Hull City v Nottingham Forest\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20261202T193000Z\nSUMMARY:EPL: ⚽️ Manchester City v Leeds United\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20261202T193000Z\nSUMMARY:EPL: ⚽️ Liverpool v Sunderland\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20261202T201500Z\nSUMMARY:EPL: ⚽️ Aston Villa v Everton\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20261202T201500Z\nSUMMARY:EPL: ⚽️ Newcastle United v Manchester United\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20261202T201500Z\nSUMMARY:EPL: ⚽️ Brentford v Arsenal\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20261203T200000Z\nSUMMARY:EPL: ⚽️ Tottenham Hotspur v Fulham\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20261205T123000Z\nSUMMARY:EPL: ⚽️ Chelsea v Liverpool\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20261205T150000Z\nSUMMARY:EPL: ⚽️ Manchester United v Coventry City\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20261205T150000Z\nSUMMARY:EPL: ⚽️ AFC Bournemouth v Hull City\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20261205T173000Z\nSUMMARY:EPL: ⚽️ Nottingham Forest v Brighton & Hove Albion\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20261205T200000Z\nSUMMARY:EPL: ⚽️ Brentford v Manchester City\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20261206T140000Z\nSUMMARY:EPL: ⚽️ Newcastle United v Sunderland\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20261206T163000Z\nSUMMARY:EPL: ⚽️ Tottenham Hotspur v Arsenal\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20261219T123000Z\nSUMMARY:EPL: ⚽️ Brentford v Newcastle United\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20261220T163000Z\nSUMMARY:EPL: ⚽️ Arsenal v Manchester United\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20261226T150000Z\nSUMMARY:EPL: ⚽️ Ipswich Town v Brentford\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20261226T173000Z\nSUMMARY:EPL: ⚽️ Hull City v Liverpool\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20261227T140000Z\nSUMMARY:EPL: ⚽️ Coventry City v Chelsea\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20261227T190000Z\nSUMMARY:EPL: ⚽️ Crystal Palace v Arsenal\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20261230T193000Z\nSUMMARY:EPL: ⚽️ Coventry City v Brentford\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20261230T193000Z\nSUMMARY:EPL: ⚽️ Crystal Palace v AFC Bournemouth\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20261230T193000Z\nSUMMARY:EPL: ⚽️ Fulham v Arsenal\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20261230T201500Z\nSUMMARY:EPL: ⚽️ Ipswich Town v Chelsea\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20261230T201500Z\nSUMMARY:EPL: ⚽️ Aston Villa v Liverpool\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20270102T150000Z\nSUMMARY:EPL: ⚽️ Brentford v Crystal Palace\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20270102T150000Z\nSUMMARY:EPL: ⚽️ Nottingham Forest v Fulham\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20270102T150000Z\nSUMMARY:EPL: ⚽️ Sunderland v Hull City\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20261129T120000Z\nSUMMARY:EPL: ⚽️ Everton v Liverpool\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20261202T201500Z\nSUMMARY:EPL: ⚽️ AFC Bournemouth v Brighton & Hove Albion\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20261128T150000Z\nSUMMARY:EPL: ⚽️ Manchester United v Brentford\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20270102T123000Z\nSUMMARY:EPL: ⚽️ Brighton & Hove Albion v Manchester United\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20261129T140500Z\nSUMMARY:EPL: ⚽️ Brighton & Hove Albion v Newcastle United\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20261129T140500Z\nSUMMARY:EPL: ⚽️ Crystal Palace v Hull City\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20261129T140500Z\nSUMMARY:EPL: ⚽️ Fulham v AFC Bournemouth\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20261129T140500Z\nSUMMARY:EPL: ⚽️ Sunderland v Tottenham Hotspur\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20261219T173000Z\nSUMMARY:EPL: ⚽️ Liverpool v Tottenham Hotspur\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20261226T123000Z\nSUMMARY:EPL: ⚽️ Aston Villa v Leeds United\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20261229T193000Z\nSUMMARY:EPL: ⚽️ Hull City v Leeds United\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20261229T193000Z\nSUMMARY:EPL: ⚽️ Tottenham Hotspur v Brighton & Hove Albion\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20261229T201500Z\nSUMMARY:EPL: ⚽️ Everton v Manchester City\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20261219T150000Z\nSUMMARY:EPL: ⚽️ Manchester City v Hull City\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20261220T140000Z\nSUMMARY:EPL: ⚽️ Brighton & Hove Albion v Ipswich Town\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20261226T200000Z\nSUMMARY:EPL: ⚽️ Newcastle United v Manchester City\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20261227T163000Z\nSUMMARY:EPL: ⚽️ Manchester United v Nottingham Forest\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20270106T193000Z\nSUMMARY:EPL: ⚽️ Ipswich Town v Coventry City\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20270106T201500Z\nSUMMARY:EPL: ⚽️ Leeds United v Manchester City\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20270103T140000Z\nSUMMARY:EPL: ⚽️ Chelsea v Newcastle United\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20270105T193000Z\nSUMMARY:EPL: ⚽️ Arsenal v Brentford\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20270105T193000Z\nSUMMARY:EPL: ⚽️ Brighton & Hove Albion v AFC Bournemouth\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20270105T193000Z\nSUMMARY:EPL: ⚽️ Everton v Aston Villa\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20270105T193000Z\nSUMMARY:EPL: ⚽️ Nottingham Forest v Hull City\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20270105T201500Z\nSUMMARY:EPL: ⚽️ Sunderland v Liverpool\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20270106T193000Z\nSUMMARY:EPL: ⚽️ Crystal Palace v Chelsea\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20270106T193000Z\nSUMMARY:EPL: ⚽️ Fulham v Tottenham Hotspur\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20270101T200000Z\nSUMMARY:EPL: ⚽️ Leeds United v Everton\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20261220T140000Z\nSUMMARY:EPL: ⚽️ Nottingham Forest v Everton\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20270131T140000Z\nSUMMARY:EPL: ⚽️ Coventry City v Leeds United\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20270117T140000Z\nSUMMARY:EPL: ⚽️ AFC Bournemouth v Ipswich Town\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20270118T200000Z\nSUMMARY:EPL: ⚽️ Brentford v Brighton & Hove Albion\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20270123T173000Z\nSUMMARY:EPL: ⚽️ Arsenal v Newcastle United\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20270124T140000Z\nSUMMARY:EPL: ⚽️ Everton v Brentford\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20270124T140000Z\nSUMMARY:EPL: ⚽️ Sunderland v Coventry City\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20270124T163000Z\nSUMMARY:EPL: ⚽️ Manchester United v Liverpool\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20270125T200000Z\nSUMMARY:EPL: ⚽️ Leeds United v Chelsea\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20270130T123000Z\nSUMMARY:EPL: ⚽️ Liverpool v Everton\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20270130T173000Z\nSUMMARY:EPL: ⚽️ Chelsea v Nottingham Forest\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20270131T140000Z\nSUMMARY:EPL: ⚽️ Hull City v Crystal Palace\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20270131T140000Z\nSUMMARY:EPL: ⚽️ Tottenham Hotspur v Sunderland\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20270131T163000Z\nSUMMARY:EPL: ⚽️ Manchester City v Arsenal\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20270201T200000Z\nSUMMARY:EPL: ⚽️ Brentford v Manchester United\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20270131T140000Z\nSUMMARY:EPL: ⚽️ AFC Bournemouth v Fulham\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20270116T123000Z\nSUMMARY:EPL: ⚽️ Coventry City v Everton\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20270117T163000Z\nSUMMARY:EPL: ⚽️ Tottenham Hotspur v Leeds United\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20270124T140000Z\nSUMMARY:EPL: ⚽️ Crystal Palace v Tottenham Hotspur\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20270123T200000Z\nSUMMARY:EPL: ⚽️ Brighton & Hove Albion v Manchester City\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20270124T140000Z\nSUMMARY:EPL: ⚽️ Nottingham Forest v AFC Bournemouth\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20261123T200000Z\nSUMMARY:EPL: ⚡⚽️ Brentford v Everton\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20270116T173000Z\nSUMMARY:EPL: ⚽️ Aston Villa v Manchester United\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20270116T150000Z\nSUMMARY:EPL: ⚽️ Chelsea v Sunderland\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20261121T123000Z\nSUMMARY:EPL: ▶️⚽️ Manchester City 1 - Fulham 1\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20261121T150000Z\nSUMMARY:EPL: ▶️⚽️ Coventry City 3 - Crystal Palace 2\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20261121T173000Z\nSUMMARY:EPL: ▶️⚽️ Newcastle United 2 - Arsenal 2\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20261121T150000Z\nSUMMARY:EPL: ▶️⚽️ Aston Villa 0 - Sunderland 0\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20261121T150000Z\nSUMMARY:EPL: ▶️⚽️ Chelsea 1 - Leeds United 4\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20261121T150000Z\nSUMMARY:EPL: ▶️⚽️ Tottenham Hotspur 2 - Ipswich Town 0\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20261121T150000Z\nSUMMARY:EPL: ▶️⚽️ AFC Bournemouth 2 - Nottingham Forest 0\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20261122T140000Z\nSUMMARY:EPL: 🟣⚽️ Hull City v Brighton & Hove Albion\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20261122T163000Z\nSUMMARY:EPL: 🟣⚽️ Liverpool v Manchester United\nEND:VEVENT\nEND:VCALENDAR","date":"22 Nov 2026"}/*EMBED_END*/;
+
+// "LA Liga: FC Barcelona - Villarreal"  ->  small "LA LIGA" line above the match name
+function titleHtml(title){
+  const m = title.match(/^([^:]{2,24}):\s+(.+)$/);
+  if (!m) return '<span class="mt">' + esc(title) + '</span>';
+  return '<span class="lg">' + esc(m[1]) + '</span><span class="mt">' + esc(m[2]) + '</span>';
+}
+
+// Is this match one of "your team's"? (see highlightWords / highlightCalendars in the settings)
+function isHot(title){
+  const t = title.toLowerCase();
+  if ((C.highlightWords || []).some(w => w && t.includes(String(w).toLowerCase()))) return true;
+  const cal = (title.match(/^([^:]{1,24}):/) || [])[1];
+  return !!cal && (C.highlightCalendars || []).some(c => String(c).toLowerCase() === cal.trim().toLowerCase());
+}
+
+let events = [];
+function iconFor(title){
+  for (const [re, ic] of C.icons) if (re.test(title)) return ic;
+  return "calendar";
+}
+
+function drawEvents(){
+  const now = new Date();
+  const dayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const end = new Date(dayStart.getTime() + C.daysAhead * 864e5);
+  const list = events.filter(e => e.start >= dayStart && e.start < end &&
+                                  !(C.hidePastMatches && !e.allDay && (now - e.start) > 2 * 36e5))
+                     .sort((a, b) => a.start - b.start);
+  const box = $('#events');
+  if (!list.length){
+    box.innerHTML = '<div class="empty">Nothing scheduled in the next ' + C.daysAhead + ' days.</div>';
+    return;
+  }
+  const nextEv = list.find(e => e.start >= now);
+  let html = "", lastKey = "";
+  for (const e of list){
+    const key = e.start.getFullYear() + "-" + e.start.getMonth() + "-" + e.start.getDate();
+    if (key !== lastKey){
+      lastKey = key;
+      const diff = Math.round((new Date(e.start.getFullYear(), e.start.getMonth(), e.start.getDate()) - dayStart) / 864e5);
+      const label = diff === 0 ? "Today" : diff === 1 ? "Tomorrow" :
+        e.start.toLocaleDateString(C.locale, {weekday:'long'});
+      html += '<div class="day-head' + (diff === 0 ? ' today' : '') + '"><span class="n">' +
+              e.start.getDate() + '</span><span class="l">' + esc(label) + '</span></div>';
+    }
+    const past = !e.allDay && (now - e.start) > 2 * 36e5;
+    const live = !!C.liveTag && !e.allDay && e.start <= now && (now - e.start) <= 2 * 36e5;
+    const cls = "ev" + (past ? " past" : "") + (live ? " live" : "") + (e === nextEv ? " next" : "") + (isHot(e.title || "") ? " hot" : "");
+    html += '<div class="' + cls + '"><span class="tm">' + (e.allDay ? "All day" : hhmm(e.start)) +
+            (live ? '<span class="live-tag">LIVE</span>' : '') +
+            '</span><span class="ic">' + ico(iconFor(e.title || "")) + '</span><span class="ti">' +
+            titleHtml(e.title || "(no title)") + '</span></div>';
+  }
+  const keep = box.scrollTop;                     // keep the current page when the list refreshes
+  box.innerHTML = html + '<div id="pad"></div>';
+  if (box.scrollHeight > box.clientHeight + 2)    // room so the last page can start on a full row
+    $('#pad').style.height = Math.round(box.clientHeight * 0.7) + "px";
+  box.scrollTop = keep;
+}
+
+// If there are more matches than fit on screen, show them page by page,
+// always starting a page at the top of a row (never half-cut).
+function pageEvents(){
+  const box = $('#events');
+  if (box.scrollHeight <= box.clientHeight + 2){ box.scrollTop = 0; return; }
+  const base = box.getBoundingClientRect().top;
+  const limit = box.scrollTop + box.clientHeight * 0.7;
+  let target = 0;                                 // nothing further down: back to the top
+  for (const el of box.children){
+    if (el.id === "pad") break;
+    const top = el.getBoundingClientRect().top - base + box.scrollTop;
+    if (top > limit){ target = top; break; }
+  }
+  box.scrollTo({ top: target, behavior: C.liteMode ? "auto" : "smooth" });
+}
+setInterval(pageEvents, (C.schedulePageSeconds || 8) * 1000);
+
+async function loadCalendar(){
+  $('#calTitle').textContent = C.calendarTitle;
+  if (!C.calendarUrl){
+    events = demoEvents();
+    $('#calNote').textContent = "example data - add your calendar link in settings";
+    drawEvents(); return;
+  }
+  if (!events.length && EMBEDDED_CAL.text){        // show the saved copy straight away while the live one loads
+    events = parseICS(EMBEDDED_CAL.text);
+    drawEvents();
+  }
+  try{
+    let text = null; const errs = [];
+    for (const proxy of C.corsProxies){
+      try{
+        const url = proxy ? proxy + encodeURIComponent(C.calendarUrl) : C.calendarUrl;
+        const ctl = new AbortController();
+        const timer = setTimeout(() => ctl.abort(), 8000);
+        const r = await fetch(url, { signal: ctl.signal });
+        clearTimeout(timer);
+        if (!r.ok) throw new Error("HTTP " + r.status);
+        const t = await r.text();                     // read as UTF-8 so accents (é, ł) stay correct
+        if (t.indexOf("BEGIN:VCALENDAR") < 0) throw new Error("reply was not a calendar file");
+        text = t; break;
+      }catch(err){
+        let msg = err && err.message ? err.message : String(err);
+        if (/abort/i.test(msg)) msg = "timed out";
+        errs.push((proxy ? proxy.split("/")[2] : "direct") + " = " + msg);
+      }
+    }
+    if (text === null) throw new Error(errs.join("  |  "));
+    events = parseICS(text);
+    store.set("cal", text);
+    $('#calNote').textContent = "";
+  }catch(e){
+    const cached = store.get("cal");
+    const why = e && e.message ? e.message : e;
+    if (cached){ events = parseICS(cached); $('#calNote').textContent = "offline - showing last saved copy"; }
+    else if (EMBEDDED_CAL.text){
+      events = parseICS(EMBEDDED_CAL.text);
+      $('#calNote').textContent = "saved copy from " + EMBEDDED_CAL.date + " (live feed not connected)";
+      console.warn("Calendar problem:", why);
+    }
+    else { events = []; $('#calNote').textContent = "could not load calendar"; console.warn("Calendar problem:", why); }
+  }
+  drawEvents();
+}
+loadCalendar();
+setInterval(loadCalendar, 30 * 60 * 1000);
+setInterval(drawEvents, 60 * 1000);
+
+/* ------------------------------ NEWS --------------------------------------- */
+let news = [], newsIdx = 0, newsTimer = null;
+const strip = html => noEmoji((new DOMParser().parseFromString(html, "text/html").body.textContent || "").trim());
+
+async function loadNews(){
+  const per = [];
+  for (const f of C.newsFeeds){
+    try{
+      const r = await fetch("https://api.rss2json.com/v1/api.json?rss_url=" + encodeURIComponent(f.url));
+      const j = await r.json();
+      if (j.status === "ok"){
+        per.push((j.items || []).slice(0, C.newsPerFeed).map(it =>
+          ({ src: f.name, title: strip(it.title || ""), sum: strip(it.description || "") })));
+      }
+    }catch(e){}
+  }
+  const merged = [];
+  for (let i = 0; i < C.newsPerFeed; i++) per.forEach(a => { if (a[i]) merged.push(a[i]); });
+  if (merged.length){
+    news = merged; store.set("news", JSON.stringify(merged));
+  } else {
+    const c = store.get("news");
+    if (c){ try{ news = JSON.parse(c); }catch(_){} }
+  }
+  if (news.length && !newsTimer){ showNews(); }
+  else if (!news.length) $('#newsHl').textContent = "Headlines unavailable (no internet?)";
+}
+
+function showNews(){
+  const body = $('#newsBody'), bar = $('#newsBar');
+  const item = news[newsIdx % news.length]; newsIdx++;
+  body.classList.add('out');
+  setTimeout(() => {
+    $('#newsSrc').textContent = item.src;
+    $('#newsHl').textContent = item.title;
+    $('#newsSum').textContent = C.newsSummary ? item.sum : "";
+    body.classList.remove('out');
+    bar.style.transition = "none"; bar.style.transform = "scaleX(0)";
+    void bar.offsetWidth;
+    bar.style.transition = "transform " + C.newsSeconds + "s linear"; bar.style.transform = "scaleX(1)";
+  }, 450);
+  clearTimeout(newsTimer);
+  newsTimer = setTimeout(showNews, C.newsSeconds * 1000);
+}
+loadNews(); setInterval(loadNews, 20 * 60 * 1000);
+
+/* ------------------------------ AUTO-FIT ------------------------------------
+   Makes sure the clock and weather never run into the news box, whatever the
+   screen size or font: if they don't fit, they are shrunk a little at a time. */
+function fitLayout(){
+  const root = document.documentElement.style, left = document.querySelector('.left');
+  let wx = C.weatherSize || 1.1, clk = 1;
+  root.setProperty('--wx-scale', wx); root.setProperty('--clock-scale', 1);
+  for (let i = 0; i < 25 && left.scrollHeight - left.clientHeight > 1; i++){
+    if (wx > 0.7){ wx *= 0.95; root.setProperty('--wx-scale', wx); }
+    else { clk *= 0.95; root.setProperty('--clock-scale', clk); }
+  }
+}
+window.addEventListener('resize', fitLayout);
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(fitLayout);
+fitLayout(); setTimeout(fitLayout, 1500); setTimeout(fitLayout, 6000);
+
+/* ------------------------------ HOUSEKEEPING ------------------------------- */
+// Click anywhere = toggle full screen
+document.addEventListener('click', () => {
+  if (!document.fullscreenElement) document.documentElement.requestFullscreen && document.documentElement.requestFullscreen();
+  else document.exitFullscreen && document.exitFullscreen();
+});
+// Reload the page every 6 hours so an old laptop never slowly runs out of memory
+setTimeout(() => location.reload(), 6 * 60 * 60 * 1000);
+</script>
+</body>
+</html>

@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Dashboard</title>
+<!--
+  PAGE SWITCHER: shows the homeboard, then the flight radar, then the homeboard again...
+
+  Put these three files in the SAME folder on your web server:
+      dashboard-pi.html   (this file)
+      homeboard.html
+      radar-pi.html
+
+  Then point the Pi at this page, for example:
+      echo "http://192.168.3.3/dashboard-pi.html" > ~/dashboard/url.txt
+      sudo reboot
+
+  Keys (if a keyboard is plugged in):  Space = pause / resume,  Right arrow = next page now.
+  Try different times without editing:  dashboard-pi.html?home=90&radar=30
+-->
+<style>
+  html,body{margin:0;height:100%;background:#000;overflow:hidden;cursor:none}
+  iframe{position:fixed;inset:0;width:100%;height:100%;border:0;background:#000;display:none;opacity:0}
+  iframe.on{display:block}
+  #home{z-index:1;opacity:1}                 /* the homeboard sits underneath */
+  #radar{z-index:2;transition:opacity var(--fade,800ms) ease}   /* the radar fades in over it */
+  #radar.vis{opacity:1}
+  #night{position:fixed;inset:0;background:#000;opacity:0;pointer-events:none;z-index:10;transition:opacity 3s ease}
+</style>
+</head>
+<body>
+<iframe id="home" title="Homeboard"></iframe>
+<iframe id="radar" title="Flight radar"></iframe>
+<div id="night"></div>
+
+<script>
+/* ============================  SETTINGS  ============================ */
+const SETTINGS = {
+  homeUrl:  "homeboard.html",            // the first page (same folder as this file)
+  radarUrl: "radar-pi.html?lite=1",      // the flight radar; "?lite=1" = light version for the Pi 3
+
+  homeSeconds:  60,                      // how long the homeboard stays on screen
+  radarSeconds: 20,                      // how long the radar stays on screen
+  fadeMs: 800,                           // length of the cross-fade (0 = instant cut)
+
+  radarLoadDelaySeconds: 15,             // the radar loads this many seconds after start, so the homeboard appears quickly
+  reloadRadarHours: 6,                   // reload the radar now and then to keep the Pi's memory clean (0 = never)
+
+  skipRadarAtNight: false,               // true = stay on the homeboard during the night hours below
+  nightDim: 0.7,                         // how dark the radar gets at night (0 = no dimming, 1 = black)
+  nightStartHour: 0,                     // night starts at this hour (0 = midnight)
+  nightEndHour: 6                        // night ends at this hour
+};
+/* ================================================================== */
+
+const S = SETTINGS;
+const $ = id => document.getElementById(id);
+const homeF = $('home'), radarF = $('radar'), nightEl = $('night');
+document.documentElement.style.setProperty('--fade', S.fadeMs + 'ms');
+
+// optional overrides from the address:  ?home=90&radar=30
+(function(){
+  const q = new URLSearchParams(location.search);
+  const h = Number(q.get('home')), r = Number(q.get('radar'));
+  if (h > 0) S.homeSeconds = h;
+  if (r > 0) S.radarSeconds = r;
+})();
+
+let cur = 'home', paused = false, timer = null, radarLoaded = false;
+
+function isNight(){
+  const h = new Date().getHours(), a = S.nightStartHour, b = S.nightEndHour;
+  return a === b ? false : (a < b ? (h >= a && h < b) : (h >= a || h < b));
+}
+// The homeboard dims itself at night, so only the radar needs dimming here.
+function updateNight(){ nightEl.style.opacity = (cur === 'radar' && isNight()) ? S.nightDim : 0; }
+
+function loadRadar(){
+  if (radarLoaded) return;
+  radarLoaded = true;
+  radarF.src = S.radarUrl;
+}
+function radarReady(){
+  try { const d = radarF.contentDocument; return !!(d && d.getElementById('radar')); }
+  catch (e) { return true; }      // cannot look inside (different address): assume it is fine
+}
+// Pages that were hidden have no size; tell them to measure themselves again.
+function nudge(f){ try { f.contentWindow.dispatchEvent(new Event('resize')); } catch (e) {} }
+
+function toRadar(){
+  loadRadar();
+  if (!radarReady() || (S.skipRadarAtNight && isNight())) return false;
+  radarF.classList.add('on');
+  nudge(radarF);
+  requestAnimationFrame(() => requestAnimationFrame(() => radarF.classList.add('vis')));
+  setTimeout(() => { if (cur === 'radar') { homeF.classList.remove('on'); } }, S.fadeMs + 150);  // stop drawing the page underneath
+  cur = 'radar'; updateNight();
+  return true;
+}
+function toHome(){
+  homeF.classList.add('on');
+  nudge(homeF);
+  radarF.classList.remove('vis');
+  setTimeout(() => { if (cur === 'home') radarF.classList.remove('on'); }, S.fadeMs + 150);       // hidden = the radar stops drawing
+  cur = 'home'; updateNight();
+}
+
+function schedule(){
+  clearTimeout(timer);
+  if (paused) return;
+  const secs = cur === 'home' ? S.homeSeconds : S.radarSeconds;
+  timer = setTimeout(next, secs * 1000);
+}
+function next(){
+  if (cur === 'home') { if (!toRadar()) { /* radar not ready: stay here and try again next round */ } }
+  else toHome();
+  schedule();
+}
+
+document.addEventListener('keydown', e => {
+  if (e.code === 'Space')       { paused = !paused; if (!paused) schedule(); else clearTimeout(timer); }
+  else if (e.code === 'ArrowRight') { clearTimeout(timer); next(); }
+});
+
+// start
+homeF.src = S.homeUrl;
+homeF.classList.add('on');
+setTimeout(loadRadar, S.radarLoadDelaySeconds * 1000);
+schedule();
+setInterval(updateNight, 60 * 1000);
+if (S.reloadRadarHours > 0) {
+  setInterval(() => {
+    if (cur === 'home' && radarLoaded) { try { radarF.contentWindow.location.reload(); } catch (e) { radarF.src = S.radarUrl; } }
+  }, S.reloadRadarHours * 36e5);
+}
+</script>
+</body>
+</html>
