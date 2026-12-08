@@ -1,0 +1,1088 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<title>Flight Radar</title>
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
+<style>
+  :root { --bg:#000; --fg:#8fa88f; --dim:#4f6b4f; --panel:#010501; --accent:#7fb07f; --border:#0a1f0a; }
+  html, body { margin:0; height:100%; background:var(--bg); color:var(--fg);
+               font-family:-apple-system, system-ui, sans-serif; overflow:hidden; }
+  #wrap { display:flex; height:100%; width:100%; }
+  #wrap.inv #radarBox { filter: invert(1) hue-rotate(180deg); }   /* invert only the radar, keep panels dark */
+  #radarBox { position:relative; flex:1; min-width:0; height:100%; background:#000; overflow:hidden; }
+  #map { position:absolute; inset:0; }
+  #radar { position:absolute; inset:0; width:100%; height:100%; }
+  #side { width:34%; max-width:400px; padding:12px; box-sizing:border-box; overflow:auto;
+          border-left:1px solid var(--border); background:var(--panel); }
+  #side h2 { margin:14px 0 6px; font-size:0.95em; color:var(--accent); }
+  .wx { font-size:0.9em; line-height:1.5; }
+  table { width:100%; border-collapse:collapse; font-size:0.8em; }
+  td, th { text-align:left; padding:3px 4px; border-bottom:1px solid #0a1f0a; white-space:nowrap; }
+  th { color:#6f8f6f; }
+  #status { position:fixed; bottom:4px; left:8px; font-size:11px; color:var(--dim); z-index:2;
+            background:rgba(0,0,0,.5); padding:1px 4px; border-radius:4px; }
+  #gear { position:fixed; top:8px; right:8px; z-index:3; background:#020b02; color:var(--accent);
+          border:1px solid var(--border); border-radius:8px; padding:6px 10px; font-size:14px; }
+
+  #settings { position:fixed; inset:0; background:rgba(0,0,0,.95); overflow:auto; z-index:5;
+              padding:16px; box-sizing:border-box; }
+  #settings[hidden] { display:none; }
+  #settings h1 { font-size:1.1em; margin:0 0 10px; color:var(--accent); }
+  #settings h3 { font-size:0.85em; color:var(--dim); margin:16px 0 6px; text-transform:uppercase; letter-spacing:.08em; }
+  .row { display:flex; justify-content:space-between; align-items:center; gap:12px;
+         padding:8px 0; border-bottom:1px solid #0a1f0a; font-size:0.9em; }
+  .row select, .row input[type=number] { background:#020b02; color:var(--fg); border:1px solid var(--border);
+         border-radius:6px; padding:4px 6px; font-size:0.95em; max-width:55%; }
+  .row input[type=range] { width:45%; }
+  .btns { display:flex; flex-wrap:wrap; gap:8px; margin-top:16px; }
+  .btns button, #close { background:#020b02; color:var(--accent); border:1px solid var(--border);
+                 border-radius:8px; padding:8px 12px; font-size:0.9em; }
+  .note { font-size:0.75em; color:var(--dim); margin-top:12px; line-height:1.4; }
+  .summary { font-size:.8em; color:var(--dim); margin:4px 0 10px; }
+  .summary b { color:var(--accent); font-size:1.2em; }
+  .ac { background:#020c03; border:1px solid #0c2a0c; border-radius:12px; padding:10px; margin-bottom:8px; }
+  .acTop { display:flex; justify-content:space-between; align-items:flex-start; gap:8px; }
+  .call { font-size:1.1em; font-weight:700; color:#b5c9b5; }
+  .sub { font-size:.75em; color:var(--dim); }
+  .airline { font-size:.7em; font-weight:400; color:var(--dim); margin-left:4px; }
+  .alt { font-variant-numeric:tabular-nums; color:var(--accent); font-weight:600; white-space:nowrap; }
+  .bar { height:6px; background:#0a2a0a; border-radius:3px; overflow:hidden; margin:8px 0 6px; }
+  .bar i { display:block; height:100%; background:linear-gradient(90deg,#2e7d32,#7cfc00); border-radius:3px; }
+  .hbar i { background:linear-gradient(90deg,#0277bd,#4fc3f7); }
+  .chips { display:flex; flex-wrap:wrap; gap:4px; }
+  .chips span { font-size:.72em; background:#0a2a0a; border-radius:999px; padding:2px 8px; color:#a8c0a8; }
+  .chips em { font-style:normal; color:var(--dim); margin-right:4px; }
+  .wHead { display:flex; align-items:center; gap:12px; margin-bottom:12px; }
+  .temp { font-size:2.4em; font-weight:700; line-height:1; color:#c3d6c3; }
+  .hum { display:flex; justify-content:space-between; font-size:.85em; color:var(--dim); margin-top:4px; }
+  .hum b { color:#b5ccd4; }
+  .fcRow { display:flex; gap:8px; margin-top:12px; }
+  .fc { flex:1; background:#020c03; border:1px solid #0c2a0c; border-radius:12px; padding:8px; text-align:center; }
+  .fc.sel { border-color:var(--accent); box-shadow:0 0 0 1px var(--accent) inset; }
+  .fcDay { font-size:.75em; color:var(--dim); }
+  .fcTemp { font-weight:600; margin-top:2px; }
+  .fcTemp span { color:var(--dim); font-weight:400; margin-left:6px; }
+  .empty { text-align:center; color:var(--dim); padding:30px 0; }
+  .ac.sel { border-color:#fff; box-shadow:0 0 0 1px #fff inset; }
+  .ac.warn { border-color:#ff5252; }
+  .ac { cursor:pointer; }
+  .legend { display:flex; flex-wrap:wrap; gap:8px; font-size:.7em; color:var(--dim); margin:6px 0 10px; }
+  .legend i { display:inline-block; width:9px; height:9px; border-radius:50%; margin-right:4px; vertical-align:middle; }
+  #toolbar { position:absolute; bottom:8px; left:50%; transform:translateX(-50%); z-index:4; display:flex; gap:4px;
+             flex-wrap:wrap; justify-content:center; background:rgba(0,0,0,.65); padding:4px; border-radius:10px;
+             border:1px solid var(--border); max-width:96%; box-sizing:border-box; }
+  #toolbar button { background:#020b02; color:var(--fg); border:1px solid var(--border); border-radius:6px;
+                    padding:4px 8px; font-size:12px; }
+  #toolbar button.on { background:var(--accent); color:#000; }
+  .alert { background:#5a0a0a; border:1px solid #ff5252; color:#ffcdd2; border-radius:10px;
+           padding:8px 10px; margin-bottom:8px; font-weight:600; font-size:.85em; }
+  .av { margin-top:14px; border-top:1px solid var(--border); padding-top:10px; font-size:.85em; }
+  .avT { color:var(--accent); font-weight:700; margin-bottom:8px; }
+  .avGrid { display:grid; grid-template-columns:1fr 1fr; gap:6px; }
+  .avS { background:#020c03; border:1px solid #0c2a0c; border-radius:10px; padding:6px; font-size:.75em; color:var(--dim); }
+  .avS b { display:block; color:#c3d6c3; font-size:1.05em; margin-top:2px; }
+  .av details { margin-top:8px; }
+  .av summary { color:var(--dim); cursor:pointer; }
+  .av pre { white-space:pre-wrap; font-size:.75em; color:var(--dim); margin:6px 0 0; }
+  .avNote { color:var(--dim); font-size:.85em; margin-top:14px; }
+  .stats { display:grid; grid-template-columns:repeat(3,1fr); gap:6px; margin-top:10px; }
+  .stat { background:#020c03; border:1px solid #0c2a0c; border-radius:10px; padding:6px; font-size:.7em; color:var(--dim); }
+  .stat b { display:block; color:#c3d6c3; font-size:1.15em; margin-top:2px; }
+  .sqT { font-size:.85em; color:var(--accent); font-weight:700; margin:14px 0 8px; }
+  .sqGrid { display:grid; grid-template-columns:repeat(3,1fr); gap:6px; }
+  .sqS { background:#020c03; border:1px solid #0c2a0c; border-radius:10px; padding:6px; font-size:.7em; color:var(--dim); }
+  .sqS b { display:block; color:#c3d6c3; font-size:1.15em; margin-top:2px; }
+  .sq { border-radius:10px; padding:8px 10px; margin-top:6px; font-size:.8em; }
+  .sq.hot { background:#4a0a0a; border:1px solid #ff5252; color:#ffcdd2; font-weight:600; }
+  .sq.ok { color:var(--dim); }
+  .sqNote { font-size:.7em; color:var(--dim); margin-top:8px; }
+  .filterBox { margin-bottom:8px; }
+  .filterBox input { width:100%; box-sizing:border-box; background:#020b02; color:var(--fg); border:1px solid var(--border);
+                     border-radius:8px; padding:8px 10px; font-size:.85em; }
+  #carrierChips { display:flex; flex-wrap:wrap; gap:4px; margin-top:6px; }
+  .chip { background:#020b02; color:var(--fg); border:1px solid var(--border); border-radius:999px; padding:3px 9px; font-size:.7em; cursor:pointer; }
+  .chip.on { background:var(--accent); color:#000; }
+  .row button { background:#020b02; color:var(--accent); border:1px solid var(--border); border-radius:8px; padding:6px 10px; font-size:.9em; }
+  #geoMsg { display:block; font-size:.75em; color:var(--dim); margin-top:4px; max-width:220px; }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <div id="radarBox">
+    <div id="map"></div>
+    <canvas id="radar"></canvas>
+    <div id="toolbar">
+      <button data-range="25">25 km</button><button data-range="50">50 km</button><button data-range="100">100 km</button><button data-range="200">200 km</button><button data-range="400">400 km</button><button id="commercialBtn">Commercial</button>
+    </div>
+  </div>
+  <div id="side">
+    <div class="wx" id="weather"><div id="wxMain">Loading weather…</div><div id="squawks"></div><div id="aviation"></div></div>
+    <h2>Aircraft</h2><div class="filterBox"><input id="carrierFilter" type="search" placeholder="Filter: airline, callsign, type" autocomplete="off" autocapitalize="off"><div id="carrierChips"></div></div>
+    <div id="list">Loading…</div>
+  </div>
+</div>
+<button id="gear" aria-label="Settings">⚙︎</button>
+<div id="status"></div>
+
+<div id="settings" hidden>
+  <div style="display:flex;justify-content:space-between;align-items:center">
+    <h1>Settings</h1>
+    <button id="close">Done</button>
+  </div>
+  <div id="form"></div>
+  <div class="btns">
+    <button id="export">Export config</button>
+    <button id="import">Import config</button>
+    <button id="reset">Reset defaults</button>
+    <input type="file" id="importFile" accept="application/json,.json" hidden>
+  </div>
+  <p class="note">Map tiles and styles: OpenFreeMap (openfreemap.org), data © OpenStreetMap contributors. Settings are saved in this browser. Export uses the firmware's key names but has not been tested against the device's own /api/import.</p>
+</div>
+
+<script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<script>
+// ---------- Defaults: names match the firmware's config keys ----------
+const DEFAULTS = {
+  lat: 50.0647, lon: 19.9450,
+  useRadarLocation: true,
+  weatherLat: 50.0647, weatherLon: 19.9450,
+  rangeKm: 60, pollSec: 10, minAltFt: 0,
+  distanceUnit: 'km', altitudeUnit: 'ft', speedUnit: 'kt',
+  httpTimeout: 8,
+  relayUrl: 'https://relay-worker.rbolt-pc.workers.dev',             // optional Cloudflare Worker URL; leave empty for direct requests
+  iconSize: 3,
+  commercialOnly: false,
+  carrierFilter: '',
+  runwayHdg: 70,            // EPKK runway 07/25; verify against the official airport data              // aircraft icon scale (app-only setting, not a firmware key)
+  cfgVersion: 7,            // bump to reset saved values that changed default
+  mapStyle: 'positron',      // none | liberty | bright | positron (OpenFreeMap)
+  showSweep: true, showLabels: true, showVectors: true, showRimDots: true,
+  uiScale: 1, rotation: 0, backlightInverted: true,
+  infoCallsign: true, infoType: true, infoRegistration: false, infoSpeed: true,
+  infoHeading: false, infoAltitude: true, infoDistance: true, infoBearing: true,
+  temperatureUnit: 'C', forecastDay: 0
+};
+
+const MAP_STYLES = {
+  liberty:  'https://tiles.openfreemap.org/styles/liberty',
+  bright:   'https://tiles.openfreemap.org/styles/bright',
+  positron: 'https://tiles.openfreemap.org/styles/positron'
+};
+
+const SCHEMA = [
+  { title: 'Aircraft', items: [
+    { key: 'rangeKm', label: 'Radius (km)', t: 'range', min: 1, max: 400, step: 1 },
+    { key: 'pollSec', label: 'Refresh (s)', t: 'range', min: 5, max: 120, step: 5 },
+    { key: 'minAltFt', label: 'Hide below (ft)', t: 'number', min: 0, step: 100 },
+    { key: 'distanceUnit', label: 'Distance', t: 'select', opts: ['km', 'mi', 'nm'] },
+    { key: 'altitudeUnit', label: 'Altitude', t: 'select', opts: ['ft', 'm'] },
+    { key: 'speedUnit', label: 'Speed', t: 'select', opts: ['kt', 'kmh', 'mph'] },
+    { key: 'httpTimeout', label: 'Network timeout (s)', t: 'number', min: 1, max: 60, step: 1 },
+    { key: 'iconSize', label: 'Aircraft icon size', t: 'range', min: 0.5, max: 6, step: 0.5 },
+    { key: 'commercialOnly', label: 'Commercial flights only', t: 'bool' },
+    { key: 'relayUrl', label: 'Relay URL', t: 'text' }
+  ]},
+  { title: 'Map and display', items: [
+    { key: 'mapStyle', label: 'Map style', t: 'select', opts: ['none', 'liberty', 'bright', 'positron'] },
+    { key: 'showSweep', label: 'Radar sweep', t: 'bool' },
+    { key: 'showLabels', label: 'Aircraft labels', t: 'bool' },
+    { key: 'showVectors', label: 'Heading vectors', t: 'bool' },
+    { key: 'showRimDots', label: 'Rim dots', t: 'bool' },
+    { key: 'uiScale', label: 'UI scale', t: 'range', min: 0.8, max: 1.6, step: 0.1 },
+    { key: 'rotation', label: 'Rotation (°)', t: 'select', opts: [0, 90, 180, 270] },
+    { key: 'backlightInverted', label: 'Invert display', t: 'bool' }
+  ]},
+  { title: 'Info per aircraft', items: [
+    { key: 'infoCallsign', label: 'Callsign', t: 'bool' },
+    { key: 'infoType', label: 'Type', t: 'bool' },
+    { key: 'infoRegistration', label: 'Registration', t: 'bool' },
+    { key: 'infoSpeed', label: 'Speed', t: 'bool' },
+    { key: 'infoHeading', label: 'Heading', t: 'bool' },
+    { key: 'infoAltitude', label: 'Altitude', t: 'bool' },
+    { key: 'infoDistance', label: 'Distance', t: 'bool' },
+    { key: 'infoBearing', label: 'Bearing', t: 'bool' }
+  ]},
+  { title: 'Weather', items: [
+    { key: 'temperatureUnit', label: 'Temperature', t: 'select', opts: ['C', 'F'] },
+    { key: 'forecastDay', label: 'Forecast day', t: 'select', opts: [0, 1] },
+    { key: 'useRadarLocation', label: 'Use radar location', t: 'bool' },
+    { key: 'runwayHdg', label: 'Runway heading (°)', t: 'number', min: 0, max: 360, step: 1 },
+    { key: 'weatherLat', label: 'Weather latitude', t: 'number', step: 'any' },
+    { key: 'weatherLon', label: 'Weather longitude', t: 'number', step: 'any' }
+  ]},
+  { title: 'Radar location', items: [
+    { key: 'lat', label: 'Latitude', t: 'number', step: 'any' },
+    { key: 'lon', label: 'Longitude', t: 'number', step: 'any' },
+    { key: '_geo', label: 'Position', t: 'geo' }
+  ]}
+];
+
+// ---------- Config storage ----------
+let CFG = loadCfg();
+function loadCfg() {
+  try {
+    const s = localStorage.getItem('radarCfg');
+    const saved = s ? JSON.parse(s) : {};
+    const v = saved.cfgVersion || 0;   // one-time resets when defaults change
+    if (v < 2) saved.iconSize = DEFAULTS.iconSize;
+    if (v < 3) { saved.mapStyle = DEFAULTS.mapStyle; saved.backlightInverted = DEFAULTS.backlightInverted; }
+    if (v < 4) saved.relayUrl = DEFAULTS.relayUrl;
+    if (v < 7) saved.backlightInverted = DEFAULTS.backlightInverted;
+    return Object.assign({}, DEFAULTS, saved);
+  } catch (e) { return Object.assign({}, DEFAULTS); }
+}
+function saveCfg() { try { localStorage.setItem('radarCfg', JSON.stringify(CFG)); } catch (e) {} }
+function coerce(key, v) {
+  const d = DEFAULTS[key];
+  if (typeof d === 'boolean') return !!v;
+  if (typeof d === 'number') { const n = Number(v); return isFinite(n) ? n : d; }
+  return String(v);
+}
+
+// ---------- Units ----------
+const KM_PER_NM = 1.852, KM_PER_MI = 1.609344, FT_PER_M = 3.28084;
+function fmtDist(km) {
+  const u = CFG.distanceUnit;
+  const v = u === 'mi' ? km / KM_PER_MI : u === 'nm' ? km / KM_PER_NM : km;
+  return v.toFixed(1) + ' ' + u;
+}
+function fmtAlt(ft) {
+  if (ft == null) return '-';
+  return CFG.altitudeUnit === 'm' ? Math.round(ft / FT_PER_M) + ' m' : Math.round(ft) + ' ft';
+}
+function fmtSpeed(kt) {
+  if (kt == null) return '-';
+  if (CFG.speedUnit === 'kmh') return Math.round(kt * KM_PER_NM) + ' km/h';
+  if (CFG.speedUnit === 'mph') return Math.round(kt * 1.150779) + ' mph';
+  return Math.round(kt) + ' kt';
+}
+
+// ---------- Geometry ----------
+const canvas = document.getElementById('radar');
+const ctx = canvas.getContext('2d');
+const radarBox = document.getElementById('radarBox');
+let planes = [];
+let rawPlanes = [];   // everything in range, before the carrier filter
+
+function resize() {
+  const dpr = window.devicePixelRatio || 1;
+  canvas.width = canvas.clientWidth * dpr;
+  canvas.height = canvas.clientHeight * dpr;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  syncMap();
+}
+window.addEventListener('resize', resize);
+
+function haversineKm(lat1, lon1, lat2, lon2) {
+  const R = 6371, t = d => d * Math.PI / 180;
+  const dLat = t(lat2 - lat1), dLon = t(lon2 - lon1);
+  const a = Math.sin(dLat / 2) ** 2 + Math.cos(t(lat1)) * Math.cos(t(lat2)) * Math.sin(dLon / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(a));
+}
+function bearingDeg(lat1, lon1, lat2, lon2) {
+  const t = d => d * Math.PI / 180;
+  const y = Math.sin(t(lon2 - lon1)) * Math.cos(t(lat2));
+  const x = Math.cos(t(lat1)) * Math.sin(t(lat2)) - Math.sin(t(lat1)) * Math.cos(t(lat2)) * Math.cos(t(lon2 - lon1));
+  return (Math.atan2(y, x) * 180 / Math.PI + 360) % 360;
+}
+function esc(s) {
+  return String(s).replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
+}
+function setStatus(msg) { document.getElementById('status').textContent = msg; }
+
+// Radius of the scope in CSS pixels, shared by the drawing and the map zoom
+function scopeRadius() {
+  return Math.min(radarBox.clientWidth, radarBox.clientHeight) / 2 - 18;
+}
+
+// ---------- Map (OpenFreeMap via MapLibre) ----------
+let map = null, currentStyle = null;
+
+function zoomForRange() {
+  // MapLibre uses 512px tiles. Pick the zoom where rangeKm spans the scope radius.
+  const R = scopeRadius();
+  const metersPerPx = CFG.rangeKm * 1000 / R;
+  const z = Math.log2(40075016.686 * Math.cos(CFG.lat * Math.PI / 180) / (512 * metersPerPx));
+  return Math.min(Math.max(z, 0), 20);
+}
+
+function syncMap() {
+  if (!map) return;
+  map.resize();
+  map.jumpTo({ center: [CFG.lon, CFG.lat], zoom: zoomForRange(), bearing: CFG.rotation });
+}
+
+function applyMapStyle() {
+  const box = document.getElementById('map');
+  if (CFG.mapStyle === 'none') {
+    if (map) { map.remove(); map = null; currentStyle = null; }
+    box.style.display = 'none';
+    return;
+  }
+  box.style.display = 'block';
+  const key = MAP_STYLES[CFG.mapStyle] ? CFG.mapStyle : 'liberty';
+  if (!window.maplibregl) { setStatus('Map library did not load; map disabled'); return; }
+  if (!map) {
+    try {
+      map = new maplibregl.Map({
+        container: 'map',
+        style: MAP_STYLES[key],
+        center: [CFG.lon, CFG.lat],
+        zoom: zoomForRange(),
+        interactive: false,
+        attributionControl: false,
+        customAttribution: '© OpenFreeMap · © OpenMapTiles · © OpenStreetMap contributors'
+      });
+      map.on('load', syncMap);
+    } catch (e) {
+      setStatus('Map error: ' + e.message);
+      map = null; currentStyle = null; return;
+    }
+  } else if (currentStyle !== key) {
+    map.setStyle(MAP_STYLES[key]);
+  }
+  currentStyle = key;
+  syncMap();
+}
+
+// ---------- Network ----------
+// No AbortController here: some hosts proxy fetch() with postMessage, which cannot clone it.
+// A plain race against a timer gives the same timeout behaviour.
+async function fetchJson(url) {
+  const timeout = new Promise((_, reject) =>
+    setTimeout(() => reject(new Error('timed out')), CFG.httpTimeout * 1000));
+  const r = await Promise.race([fetch(url, { cache: 'no-store' }), timeout]);
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  return await r.json();
+}
+
+// Primary and fallback feeds, the same two the firmware uses.
+// adsb.lol's point endpoint takes its radius in nautical miles.
+function feedUrls() {
+  const nm = Math.max(1, Math.round(CFG.rangeKm / KM_PER_NM));
+  const urls = [
+    `https://api.adsb.lol/v2/point/${CFG.lat}/${CFG.lon}/${nm}`,
+    `https://opendata.adsb.fi/api/v3/lat/${CFG.lat}/lon/${CFG.lon}/dist/${nm}`
+  ];
+  const relay = (CFG.relayUrl || '').trim();
+  return relay ? urls.map(u => relay + (relay.includes('?') ? '&' : '?') + 'url=' + encodeURIComponent(u)) : urls;
+}
+
+const feedPause = {};   // host -> time until which the feed is not requested
+async function fetchPlanes() {
+  const errs = [];
+  for (const url of feedUrls()) {
+    const host = new URL(url).hostname;
+    if (Date.now() < (feedPause[host] || 0)) { errs.push(host + ': paused'); continue; }
+    try {
+      const j = await fetchJson(url);
+      if (!Array.isArray(j.ac)) throw new Error('no "ac" array, keys: ' + Object.keys(j).join(','));
+      const raw = j.ac.length;
+      rawPlanes = j.ac
+        .filter(a => a.lat != null && a.lon != null)
+        .map(a => {
+          const alt = a.alt_baro;
+          const ground = alt === 'ground';
+          const altFt = typeof alt === 'number' ? alt : (ground ? 0 : null);
+          const distKm = haversineKm(CFG.lat, CFG.lon, a.lat, a.lon);
+          return {
+            call: ((a.flight || '').trim()) || a.hex || '?',
+            reg: a.r || '', type: a.t || '',
+            lat: a.lat, lon: a.lon,
+            altFt, ground,
+            gsKt: typeof a.gs === 'number' ? a.gs : null,
+            track: typeof a.track === 'number' ? a.track : null,
+            hex: a.hex || '', vrate: typeof a.baro_rate === 'number' ? a.baro_rate : null,
+            squawk: a.squawk || '', emerg: a.emergency || 'none',
+            distKm, brg: bearingDeg(CFG.lat, CFG.lon, a.lat, a.lon)
+          };
+        })
+        .filter(p => p.distKm <= CFG.rangeKm && (p.altFt == null || p.altFt >= CFG.minAltFt))
+        .filter(p => !CFG.commercialOnly || !!airlineName(p.call))
+        .sort((a, b) => a.distKm - b.distKm);
+      applyCarrierFilter();
+      updateTrails();
+      renderList();
+      renderSquawks();
+      renderChips();
+      enrichRoutes();
+      setStatus(host + ': ' + raw + ' raw, ' + planes.length + ' in range · ' + new Date().toLocaleTimeString());
+      return;
+    } catch (e) {
+      const m = /HTTP (\d+)/.exec(e.message);
+      const code = m ? m[1] : '';
+      if (code === '429') feedPause[host] = Date.now() + 60000;
+      if (code === '403') feedPause[host] = Date.now() + 600000;
+      const why = code === '429' ? 'busy, retry in 1 min' : code === '403' ? 'blocked, retry in 10 min' : e.message;
+      errs.push(host + ': ' + why);
+    }
+  }
+  setStatus('No feed · ' + errs.join(' · '));
+}
+
+// ICAO airline codes (first three letters of a callsign) -> airline name.
+// Common carriers only; unknown codes show the callsign alone.
+const AIRLINES = {
+  LOT: 'LOT Polish', RYR: 'Ryanair', EZY: 'easyJet', WZZ: 'Wizz Air', ENT: 'Enter Air',
+  KLM: 'KLM', DLH: 'Lufthansa', BAW: 'British Airways', AFR: 'Air France', UAE: 'Emirates',
+  THY: 'Turkish Airlines', SAS: 'SAS', AUA: 'Austrian', SWR: 'Swiss', FIN: 'Finnair',
+  IBE: 'Iberia', VLG: 'Vueling', TAP: 'TAP Air Portugal', ITY: 'ITA Airways', AEE: 'Aegean',
+  ETD: 'Etihad', QTR: 'Qatar Airways', ELY: 'El Al', AAL: 'American', DAL: 'Delta',
+  UAL: 'United', SXS: 'SunExpress', TRA: 'Transavia', NAX: 'Norwegian', EIN: 'Aer Lingus',
+  DLA: 'Lufthansa CityLine', BTI: 'airBaltic', TVS: 'Smartwings', OAL: 'Olympic'
+};
+function airlineName(call) {
+  const m = /^([A-Z]{3})[0-9A-Z]/.exec(call || '');
+  return m && AIRLINES[m[1]] ? AIRLINES[m[1]] : '';
+}
+
+// ---------- Phase 1: trails, altitude colours, selection, close traffic, toolbar ----------
+const TRAIL_MS = 10 * 60 * 1000;
+const ALT_BANDS = [
+  { max: 5000, c: '#4fc3f7', label: 'under 5k' },
+  { max: 15000, c: '#66bb6a', label: '5–15k' },
+  { max: 25000, c: '#ffa726', label: '15–25k' },
+  { max: 35000, c: '#ce93d8', label: '25–35k' },
+  { max: Infinity, c: '#ffffff', label: '35k+' }
+];
+let selectedHex = null;
+const trailHist = new Map();   // hex -> [{lat, lon, t}], kept in this browser session only
+
+function altColorHex(p) {
+  if (p.ground) return '#90a4ae';
+  const a = p.altFt || 0;
+  return ALT_BANDS.find(b => a < b.max).c;
+}
+function hexToRgb(h) {
+  return [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
+}
+
+// Called after each feed update: trail history and close-traffic flags
+function updateTrails() {
+  const now = Date.now();
+  for (const p of planes) p.conflict = false;
+  for (let i = 0; i < planes.length; i++) {
+    for (let j = i + 1; j < planes.length; j++) {
+      const a = planes[i], b = planes[j];
+      if (a.ground || b.ground) continue;
+      const d = haversineKm(a.lat, a.lon, b.lat, b.lon);
+      if (d < 5 && Math.abs((a.altFt || 0) - (b.altFt || 0)) < 1000) { a.conflict = true; b.conflict = true; }
+    }
+  }
+  for (const p of planes) {
+    let h = trailHist.get(p.hex);
+    if (!h) { h = []; trailHist.set(p.hex, h); }
+    const last = h[h.length - 1];
+    if (!last || last.lat !== p.lat || last.lon !== p.lon) h.push({ lat: p.lat, lon: p.lon, t: now });
+  }
+  for (const [k, h] of trailHist) {
+    while (h.length && now - h[0].t > TRAIL_MS) h.shift();
+    if (!h.length) trailHist.delete(k);
+  }
+}
+
+function syncToolbar() {
+  document.querySelectorAll('#toolbar [data-range]').forEach(b =>
+    b.classList.toggle('on', Number(b.dataset.range) === CFG.rangeKm));
+  document.getElementById('commercialBtn').classList.toggle('on', !!CFG.commercialOnly);
+}
+document.getElementById('toolbar').addEventListener('click', e => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  if (b.dataset.range) CFG.rangeKm = Number(b.dataset.range);
+  else if (b.id === 'commercialBtn') CFG.commercialOnly = !CFG.commercialOnly;
+  saveCfg(); applyConfig();
+});
+document.getElementById('list').addEventListener('click', e => {
+  const card = e.target.closest('[data-hex]');
+  if (!card) return;
+  const h = card.dataset.hex;
+  selectedHex = selectedHex === h ? null : h;
+  renderList();
+});
+document.getElementById('radar').addEventListener('click', e => {
+  const r = canvas.getBoundingClientRect();
+  const mx = e.clientX - r.left, my = e.clientY - r.top;
+  let best = null, bd = Infinity;
+  for (const p of planes) {
+    if (p._x == null) continue;
+    const d = Math.hypot(p._x - mx, p._y - my);
+    if (d < bd) { bd = d; best = p; }
+  }
+  const hit = best && bd < 26 ? best.hex : null;
+  selectedHex = hit && hit !== selectedHex ? hit : null;
+  renderList();
+});
+
+// Squawk and status summary, refreshed with every feed update
+function renderSquawks() {
+  const el = document.getElementById('squawks');
+  if (!el) return;
+  const EMERG = { '7500': 'Hijack', '7600': 'Radio failure', '7700': 'General emergency' };
+  const emerg = rawPlanes.filter(p => EMERG[p.squawk] || (p.emerg && p.emerg !== 'none'));
+  const ground = rawPlanes.filter(p => p.ground).length;
+  const airborne = rawPlanes.length - ground;
+  const rows = emerg.length
+    ? emerg.map(p => `<div class="sq hot">${esc(p.squawk || '')} · ${esc(p.call)} · ${esc(EMERG[p.squawk] || p.emerg)}</div>`).join('')
+    : '<div class="sq ok">No emergency squawks</div>';
+  el.innerHTML = `<div class="sqT">Squawks & status</div>
+    <div class="sqGrid">
+      <div class="sqS">Airborne<b>${airborne}</b></div>
+      <div class="sqS">On ground<b>${ground}</b></div>
+      <div class="sqS">Emergency<b>${emerg.length}</b></div>
+    </div>
+    ${rows}
+    <div class="sqNote">Updated ${new Date().toLocaleTimeString()}</div>`;
+}
+
+// ---------- Carrier filter ----------
+// Matches callsign, airline name, aircraft type, registration or hex. Commas mean "or".
+function matchesCarrier(p, q) {
+  const terms = (q || '').toLowerCase().split(',').map(t => t.trim()).filter(Boolean);
+  if (!terms.length) return true;
+  const hay = [p.call, airlineName(p.call), p.type, p.reg, p.hex].join(' ').toLowerCase();
+  return terms.some(t => hay.includes(t));
+}
+function applyCarrierFilter() {
+  planes = rawPlanes.filter(p => matchesCarrier(p, CFG.carrierFilter));
+}
+function carrierKey(p) {
+  return airlineName(p.call) || (/^[A-Z]{3}[0-9A-Z]/.test(p.call) ? p.call.slice(0, 3) : '');
+}
+// Quick-filter chips for the busiest carriers in range right now
+function renderChips() {
+  const el = document.getElementById('carrierChips');
+  const counts = new Map();
+  for (const p of rawPlanes) {
+    const k = carrierKey(p);
+    if (k) counts.set(k, (counts.get(k) || 0) + 1);
+  }
+  const top = [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6);
+  const active = (CFG.carrierFilter || '').trim().toLowerCase();
+  el.innerHTML = top.map(([k, n]) =>
+    `<button type="button" class="chip${active === k.toLowerCase() ? ' on' : ''}" data-k="${esc(k)}">${esc(k)} ${n}</button>`).join('');
+}
+function refreshAfterFilter() {
+  applyCarrierFilter();
+  renderList();
+  renderSquawks();
+  renderChips();
+}
+const filterInput = document.getElementById('carrierFilter');
+filterInput.value = CFG.carrierFilter || '';
+filterInput.addEventListener('input', () => {
+  CFG.carrierFilter = filterInput.value;
+  saveCfg();
+  refreshAfterFilter();
+});
+document.getElementById('carrierChips').addEventListener('click', e => {
+  const b = e.target.closest('button[data-k]');
+  if (!b) return;
+  const k = b.dataset.k;
+  CFG.carrierFilter = (CFG.carrierFilter || '').trim().toLowerCase() === k.toLowerCase() ? '' : k;
+  filterInput.value = CFG.carrierFilter;
+  saveCfg();
+  refreshAfterFilter();
+});
+
+// ---------- Use my location ----------
+document.getElementById('form').addEventListener('click', e => {
+  if (e.target.id !== 'geoBtn') return;
+  const msg = document.getElementById('geoMsg');
+  if (!window.isSecureContext) {
+    msg.textContent = 'Location needs a secure page (https). On a plain http address the browser blocks it, so enter the coordinates instead.';
+    return;
+  }
+  if (!navigator.geolocation) { msg.textContent = 'Location is not available in this browser.'; return; }
+  msg.textContent = 'Locating…';
+  navigator.geolocation.getCurrentPosition(pos => {
+    CFG.lat = Math.round(pos.coords.latitude * 10000) / 10000;
+    CFG.lon = Math.round(pos.coords.longitude * 10000) / 10000;
+    trailHist.clear();
+    saveCfg();
+    buildForm();
+    applyConfig();
+    document.getElementById('geoMsg').textContent = 'Location set: ' + CFG.lat + ', ' + CFG.lon;
+  }, err => {
+    msg.textContent = err.code === 1 ? 'Permission denied. Allow location for this page in the browser settings, then try again.'
+      : err.code === 3 ? 'Timed out. Try again.' : 'Position unavailable.';
+  }, { enableHighAccuracy: false, timeout: 10000, maximumAge: 600000 });
+});
+
+function renderList() {
+  const el = document.getElementById('list');
+  if (!planes.length) { el.innerHTML = '<div class="empty">' + (CFG.carrierFilter ? 'No aircraft match "' + esc(CFG.carrierFilter) + '"' : 'No aircraft in range') + '</div>'; return; }
+  const near = planes[0];
+  const EMERG = { '7500': 'Hijack', '7600': 'Radio failure', '7700': 'General emergency' };
+  const alerts = rawPlanes.filter(p => EMERG[p.squawk] || (p.emerg && p.emerg !== 'none'));
+  const alertHtml = alerts.map(p =>
+    `<div class="alert">⚠ ${esc(p.call)} · ${esc(EMERG[p.squawk] || p.emerg)} · squawk ${esc(p.squawk)}</div>`).join('');
+  const legend = '<div class="legend">' + ALT_BANDS.map(b => `<span><i style="background:${b.c}"></i>${b.label}</span>`).join('') + '</div>';
+  const head = `<div class="summary"><b>${planes.length}</b> aircraft · closest ${esc(near.call)} at ${fmtDist(near.distKm)}</div>` + legend;
+  const cards = planes.slice(0, 30).map(p => {
+    const pct = p.ground ? 0 : Math.min(100, Math.max(0, (p.altFt || 0) / 43000 * 100));
+    const sub = [CFG.infoType && p.type, CFG.infoRegistration && p.reg].filter(Boolean).map(esc).join(' · ');
+    const chips = [];
+    if (CFG.infoSpeed) chips.push(['Speed', fmtSpeed(p.gsKt)]);
+    if (CFG.infoHeading) chips.push(['Hdg', p.track != null ? Math.round(p.track) + '°' : '-']);
+    if (CFG.infoDistance) chips.push(['Dist', fmtDist(p.distKm)]);
+    if (CFG.infoBearing) chips.push(['Brg', Math.round(p.brg) + '°']);
+    if (p.vrate != null && Math.abs(p.vrate) >= 100) chips.push(['V/S', (p.vrate > 0 ? '▲ ' : '▼ ') + Math.abs(Math.round(p.vrate)) + ' fpm']);
+    const rt = routeCache.get((p.call || '').trim());
+    if (rt && rt.data) chips.push(['Route', rt.data.o + ' → ' + rt.data.d]);
+    chips.push(['Status', p.ground ? 'On ground' : 'Airborne']);
+    if (p.conflict) chips.push(['!', 'close traffic']);
+    const cls = 'ac' + (p.hex === selectedHex ? ' sel' : '') + (p.conflict ? ' warn' : '');
+    return `<div class="${cls}" data-hex="${esc(p.hex)}">
+      <div class="acTop">
+        <div><div class="call">${CFG.infoCallsign ? esc(p.call) : ''}${CFG.infoCallsign && airlineName(p.call) ? ` <span class="airline">${esc(airlineName(p.call))}</span>` : ''}</div><div class="sub">${sub}</div></div>
+        ${CFG.infoAltitude ? `<div class="alt">${p.ground ? 'gnd' : fmtAlt(p.altFt)}</div>` : ''}
+      </div>
+      ${CFG.infoAltitude ? `<div class="bar"><i style="width:${pct}%"></i></div>` : ''}
+      <div class="chips">${chips.map(c => `<span><em>${c[0]}</em>${c[1]}</span>`).join('')}</div>
+    </div>`;
+  }).join('');
+  el.innerHTML = alertHtml + head + cards;
+}
+
+// ---------- Phase 2: routes and airport weather (all through the relay) ----------
+const AV = { metar: null, taf: null, station: null };   // station: lat/lon of EPKK from the METAR
+const routeCache = new Map();   // callsign -> { data, t }
+const ROUTE_TTL = 60 * 60 * 1000;
+
+function viaRelay(u) {
+  const r = (CFG.relayUrl || '').trim();
+  return r ? r + (r.includes('?') ? '&' : '?') + 'url=' + encodeURIComponent(u) : null;
+}
+
+async function lookupRoute(call) {
+  const hit = routeCache.get(call);
+  if (hit && Date.now() - hit.t < ROUTE_TTL) return hit.data;
+  let data = null;
+  const url = viaRelay(`https://api.adsbdb.com/v0/callsign/${encodeURIComponent(call)}`);
+  if (url) {
+    try {
+      const j = await fetchJson(url);
+      const fr = j.response && j.response.flightroute;
+      if (fr && fr.origin && fr.destination) data = { o: fr.origin.icao_code, d: fr.destination.icao_code };
+    } catch (e) { data = null; }
+  }
+  routeCache.set(call, { data, t: Date.now() });
+  return data;
+}
+
+// Look up a few visible callsigns per refresh, so the route service isn't flooded
+async function enrichRoutes() {
+  if (!CFG.relayUrl) return;
+  let n = 0;
+  for (const p of planes.slice(0, 15)) {
+    const key = (p.call || '').trim();
+    if (!/^[A-Z]{3}[0-9A-Z]+$/.test(key)) continue;
+    const hit = routeCache.get(key);
+    if (hit && Date.now() - hit.t < ROUTE_TTL) continue;
+    if (n++ >= 5) break;
+    await lookupRoute(key);
+  }
+  renderList();
+}
+
+function cloudCeiling(clouds) {
+  if (!Array.isArray(clouds)) return '-';
+  const layer = clouds.find(c => c.cover === 'BKN' || c.cover === 'OVC');
+  return layer && layer.base != null ? layer.base + ' ft' : 'No ceiling';
+}
+
+async function fetchAviation() {
+  const el = document.getElementById('aviation');
+  const mUrl = viaRelay('https://aviationweather.gov/api/site/metar?ids=EPKK&format=json');
+  if (!mUrl) {
+    el.innerHTML = '<div class="avNote">Airport weather needs the Relay URL (Settings → Aircraft).</div>';
+    return;
+  }
+  try {
+    const arr = await fetchJson(mUrl);
+    const m = Array.isArray(arr) ? arr[0] : null;
+    if (!m) throw new Error('no METAR returned');
+    AV.metar = m;
+    if (m.lat != null && m.lon != null) AV.station = { lat: m.lat, lon: m.lon };
+  } catch (e) {
+    el.innerHTML = `<div class="avNote">METAR unavailable (${esc(e.message)})</div>`;
+    return;
+  }
+  try {
+    const t = await fetchJson(viaRelay('https://aviationweather.gov/api/site/taf?ids=EPKK&format=json'));
+    AV.taf = Array.isArray(t) && t[0] ? (t[0].rawTAF || t[0].raw || null) : null;   // TAF endpoint not yet verified
+  } catch (e) { AV.taf = null; }
+  renderAviation();
+}
+
+function renderAviation() {
+  const el = document.getElementById('aviation');
+  const m = AV.metar;
+  if (!m) return;
+  const rwy = Number(CFG.runwayHdg) || 0;
+  const wd = typeof m.wdir === 'number' ? m.wdir : null;
+  const ws = typeof m.wspd === 'number' ? m.wspd : null;
+  const angle = wd != null && ws != null ? (wd - rwy) * Math.PI / 180 : null;
+  const xw = angle != null ? Math.abs(ws * Math.sin(angle)) : null;
+  const hw = angle != null ? ws * Math.cos(angle) : null;
+  const wind = wd != null && ws != null ? `${wd}° / ${ws} kt` : (m.wdir === 'VRB' ? `VRB / ${ws != null ? ws : '-'} kt` : '-');
+  const gust = m.wgst != null ? m.wgst + ' kt' : '-';
+  const xwTxt = xw != null
+    ? `${Math.round(xw)} kt ` + (hw >= 0 ? `(headwind ${Math.round(hw)})` : `(tailwind ${Math.round(-hw)})`)
+    : '-';
+  const vis = m.visib != null ? m.visib : '-';
+  const qnh = m.altim != null ? Math.round(m.altim) + ' hPa' : '-';
+  const temp = (m.temp != null ? m.temp : '-') + '° / ' + (m.dewp != null ? m.dewp : '-') + '°';
+  el.innerHTML = `<div class="av">
+    <div class="avT">Kraków Airport · EPKK</div>
+    <div class="avGrid">
+      <div class="avS">Wind<b>${wind}</b></div>
+      <div class="avS">Gusts<b>${gust}</b></div>
+      <div class="avS">Crosswind<b>${xwTxt}</b></div>
+      <div class="avS">Visibility<b>${esc(String(vis))}</b></div>
+      <div class="avS">Ceiling<b>${cloudCeiling(m.clouds)}</b></div>
+      <div class="avS">QNH<b>${qnh}</b></div>
+      <div class="avS">Temp / dew<b>${temp}</b></div>
+    </div>
+    <details><summary>METAR</summary><pre>${esc(m.rawOb || '')}</pre></details>
+    <details><summary>TAF</summary><pre>${esc(AV.taf || 'TAF unavailable')}</pre></details>
+  </div>`;
+}
+
+// Weather icon as inline SVG, chosen from the firmware's condition labels
+function wxIcon(cat, size) {
+  const sunAt = (cx, cy, r) => {
+    let g = `<circle cx="${cx}" cy="${cy}" r="${r}" fill="#fdd835"/>`;
+    for (let a = 0; a < 360; a += 45) {
+      const t = a * Math.PI / 180;
+      g += `<line x1="${cx + Math.cos(t) * (r + 3)}" y1="${cy + Math.sin(t) * (r + 3)}" x2="${cx + Math.cos(t) * (r + 7)}" y2="${cy + Math.sin(t) * (r + 7)}" stroke="#fdd835" stroke-width="2.2" stroke-linecap="round"/>`;
+    }
+    return g;
+  };
+  const cloud = '<path d="M14 40h22a8 8 0 0 0 0-16 11 11 0 0 0-21 4 6 6 0 0 0-1 12z" fill="#b0bec5"/>';
+  let g;
+  if (cat === 'Clear Sky' || cat === 'Mostly Clear') g = sunAt(24, 24, 9);
+  else if (cat === 'Partly Cloudy') g = sunAt(18, 18, 7) + cloud;
+  else if (cat === 'Thunderstorm') g = cloud + '<polyline points="26,34 22,41 27,41 23,48" fill="none" stroke="#ffca28" stroke-width="2.5" stroke-linejoin="round"/>';
+  else if (cat === 'Rain' || cat === 'Drizzle') g = cloud + [16, 24, 32].map(x => `<line x1="${x}" y1="42" x2="${x - 2}" y2="47" stroke="#4fc3f7" stroke-width="2.2" stroke-linecap="round"/>`).join('');
+  else if (cat === 'Snow') g = cloud + [16, 24, 32].map(x => `<circle cx="${x}" cy="45" r="2" fill="#e1f5fe"/>`).join('');
+  else g = cloud;
+  return `<svg width="${size}" height="${size}" viewBox="0 0 48 48" aria-hidden="true">${g}</svg>`;
+}
+
+async function fetchWeather() {
+  const f = CFG.temperatureUnit === 'F';
+  const lat = CFG.useRadarLocation ? CFG.lat : CFG.weatherLat;
+  const lon = CFG.useRadarLocation ? CFG.lon : CFG.weatherLon;
+  const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}` +
+    `&current=temperature_2m,relative_humidity_2m,weather_code,apparent_temperature,pressure_msl` +
+    `&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max` +
+    `&forecast_days=2&timezone=auto` + (f ? '&temperature_unit=fahrenheit' : '');
+  const u = f ? '°F' : '°C';
+  const el = document.getElementById('wxMain');
+  try {
+    const j = await fetchJson(url);
+    const c = j.current, d = j.daily;
+    const sel = Math.min(Math.max(CFG.forecastDay, 0), d.time.length - 1);
+    const cat = wxLabel(c.weather_code);
+    const dayTile = i => `<div class="fc ${i === sel ? 'sel' : ''}">
+        <div class="fcDay">${i === 0 ? 'Today' : 'Tomorrow'}</div>
+        ${wxIcon(wxLabel(d.weather_code[i]), 30)}
+        <div class="fcTemp">${Math.round(d.temperature_2m_max[i])}°<span>${Math.round(d.temperature_2m_min[i])}°</span></div>
+      </div>`;
+    el.innerHTML = `
+      <div class="wHead">${wxIcon(cat, 64)}
+        <div><div class="temp">${Math.round(c.temperature_2m)}${u}</div><div class="sub">${cat}</div></div>
+      </div>
+      <div class="hum"><span>Humidity</span><b>${c.relative_humidity_2m}%</b></div>
+      <div class="bar hbar"><i style="width:${c.relative_humidity_2m}%"></i></div>
+      <div class="stats">
+        <div class="stat">Feels like<b>${Math.round(c.apparent_temperature)}${u}</b></div>
+        <div class="stat">Pressure<b>${Math.round(c.pressure_msl)} hPa</b></div>
+        <div class="stat">Rain chance<b>${d.precipitation_probability_max[sel]}%</b></div>
+      </div>
+`;
+  } catch (e) {
+    el.textContent = 'Weather unavailable (' + e.message + ')';
+  }
+}
+
+// WMO weather codes mapped to the labels the firmware uses
+function wxLabel(c) {
+  if (c === 0) return 'Clear Sky';
+  if (c === 1) return 'Mostly Clear';
+  if (c === 2) return 'Partly Cloudy';
+  if (c === 3 || (c >= 45 && c <= 48)) return 'Overcast';
+  if (c >= 51 && c <= 57) return 'Drizzle';
+  if (c >= 61 && c <= 67 || c >= 80 && c <= 82) return 'Rain';
+  if (c >= 71 && c <= 77 || c === 85 || c === 86) return 'Snow';
+  if (c >= 95) return 'Thunderstorm';
+  return 'Unknown';
+}
+
+// ---------- Radar drawing ----------
+// Converts a north/east offset in km to screen pixels, rotated by the rotation setting.
+function toScreen(dxKm, dyKm, cx, cy, sc) {
+  const r = CFG.rotation * Math.PI / 180, c = Math.cos(r), s = Math.sin(r);
+  return [cx + (dxKm * c + dyKm * s) * sc, cy - (-dxKm * s + dyKm * c) * sc];
+}
+
+function draw() {
+  const w = canvas.clientWidth, h = canvas.clientHeight;
+  const fs = 11 * CFG.uiScale;
+  const hasMap = CFG.mapStyle !== 'none';
+  if (hasMap) ctx.clearRect(0, 0, w, h);
+  else { ctx.fillStyle = '#000'; ctx.fillRect(0, 0, w, h); }
+
+  const cx = w / 2, cy = h / 2, R = scopeRadius();
+  const sc = R / CFG.rangeKm;               // px per km
+  const rot = CFG.rotation * Math.PI / 180;
+
+  // Text gets a dark halo so it stays readable over the map
+  ctx.shadowColor = hasMap ? 'rgba(0,0,0,.85)' : 'transparent';
+  ctx.shadowBlur = hasMap ? 3 : 0;
+
+  // Range rings
+  ctx.strokeStyle = hasMap ? 'rgba(0,255,100,.55)' : '#063'; ctx.lineWidth = 1;
+  ctx.fillStyle = '#7f7'; ctx.font = fs + 'px sans-serif';
+  for (let i = 1; i <= 4; i++) {
+    const rk = CFG.rangeKm * i / 4;
+    ctx.beginPath(); ctx.arc(cx, cy, rk * sc, 0, Math.PI * 2); ctx.stroke();
+    if (CFG.showLabels) ctx.fillText(fmtDist(rk), cx + 4, cy - rk * sc + fs);
+  }
+
+  // Crosshair and north marker
+  ctx.beginPath();
+  const [nx, ny] = toScreen(0, 1, cx, cy, R);
+  const [sx, sy] = toScreen(0, -1, cx, cy, R);
+  const [ex, ey] = toScreen(1, 0, cx, cy, R);
+  const [wx, wy] = toScreen(-1, 0, cx, cy, R);
+  ctx.moveTo(sx, sy); ctx.lineTo(nx, ny);
+  ctx.moveTo(wx, wy); ctx.lineTo(ex, ey);
+  ctx.stroke();
+  ctx.fillText('N', nx + 4, ny + fs);
+
+  // Rim dots every 5°
+  if (CFG.showRimDots) {
+    ctx.fillStyle = hasMap ? 'rgba(0,255,100,.6)' : '#063';
+    for (let a = 0; a < 360; a += 5) {
+      const t = (a * Math.PI / 180) + rot;
+      ctx.beginPath(); ctx.arc(cx + Math.sin(t) * R, cy - Math.cos(t) * R, 1.5, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.fillStyle = '#7f7';
+  }
+
+  // Sweep: one revolution every 4 seconds
+  if (CFG.showSweep) {
+    const ang = ((Date.now() / 4000) % 1) * Math.PI * 2 + rot;
+    for (let i = 0; i < 30; i++) {
+      const a = ang - i * 0.02;
+      ctx.strokeStyle = `rgba(0,255,100,${0.25 * (1 - i / 30)})`;
+      ctx.shadowColor = 'rgba(0,255,100,.8)'; ctx.shadowBlur = i < 4 ? 12 : 0;
+      ctx.beginPath(); ctx.moveTo(cx, cy);
+      ctx.lineTo(cx + Math.sin(a) * R, cy - Math.cos(a) * R); ctx.stroke();
+    }
+  }
+
+  // Trails: fade with age, coloured by the aircraft's current altitude
+  const now = Date.now();
+  const lat0 = CFG.lat * Math.PI / 180;
+  const toXY = (lat, lon) => toScreen((lon - CFG.lon) * 111.32 * Math.cos(lat0), (lat - CFG.lat) * 110.574, cx, cy, sc);
+  const byHex = new Map(planes.map(p => [p.hex, p]));
+  ctx.lineWidth = 1.5;
+  for (const [hex, h] of trailHist) {
+    const cur = byHex.get(hex);
+    const [r, g, b] = hexToRgb(cur ? altColorHex(cur) : '#7fff7f');
+    const dim = selectedHex && hex !== selectedHex ? 0.35 : 1;
+    for (let i = 1; i < h.length; i++) {
+      const [x0, y0] = toXY(h[i - 1].lat, h[i - 1].lon);
+      const [x1, y1] = toXY(h[i].lat, h[i].lon);
+      const age = Math.min(1, (now - h[i].t) / TRAIL_MS);
+      ctx.strokeStyle = `rgba(${r},${g},${b},${(1 - age) * 0.8 * dim})`;
+      ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
+    }
+  }
+
+  // Airport marker at the METAR station position
+  if (AV.station) {
+    const [ax, ay] = toXY(AV.station.lat, AV.station.lon);
+    ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.5;
+    ctx.strokeRect(ax - 5, ay - 5, 10, 10);
+    ctx.fillStyle = '#ffffff'; ctx.font = fs + 'px sans-serif';
+    ctx.fillText('EPKK', ax + 8, ay + 4);
+  }
+
+  // Aircraft
+  const s = CFG.iconSize;
+  for (const p of planes) {
+    const [x, y] = toXY(p.lat, p.lon);
+    p._x = x; p._y = y;
+    const isSel = p.hex === selectedHex;
+    const col = altColorHex(p);
+    ctx.globalAlpha = selectedHex && !isSel ? 0.35 : 1;
+    if (p.conflict) {
+      ctx.strokeStyle = '#ff5252'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(x, y, 14 * s, 0, Math.PI * 2); ctx.stroke();
+    }
+    if (isSel) {
+      ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.arc(x, y, 19 * s, 0, Math.PI * 2); ctx.stroke();
+    }
+    if (p.track != null) {
+      const t = p.track * Math.PI / 180 + rot;
+      drawPlane(x, y, t, s, col);
+      if (CFG.showVectors) {
+        ctx.strokeStyle = col; ctx.lineWidth = 1; ctx.beginPath();
+        ctx.moveTo(x, y); ctx.lineTo(x + Math.sin(t) * 16 * s, y - Math.cos(t) * 16 * s); ctx.stroke();
+      }
+    } else {
+      ctx.fillStyle = col; ctx.beginPath(); ctx.arc(x, y, 3 * s, 0, Math.PI * 2); ctx.fill();
+    }
+    if (CFG.showLabels) {
+      ctx.font = `bold ${14 * CFG.uiScale}px sans-serif`;
+      ctx.fillStyle = '#ffeb3b';
+      ctx.fillText(p.call, x + 8 * s, y - 4 * s);
+    }
+    ctx.globalAlpha = 1;
+  }
+  ctx.font = fs + 'px sans-serif';
+  ctx.lineWidth = 1;
+
+  // Own position
+  ctx.shadowBlur = 0;
+  ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(cx, cy, 3, 0, Math.PI * 2); ctx.fill();
+  requestAnimationFrame(draw);
+}
+
+// Airplane silhouette, nose pointing along `angle` (radians, clockwise from up). s scales it.
+function drawPlane(x, y, angle, s, color = '#7f7') {
+  const k = 6 * s;   // half-length in px
+  const pts = [[0,-1],[0.12,-0.2],[0.9,0.25],[0.9,0.4],[0.12,0.2],[0.1,0.85],[0.35,1.0],[0.35,1.1],
+               [0,1.0],[-0.35,1.1],[-0.35,1.0],[-0.1,0.85],[-0.12,0.2],[-0.9,0.4],[-0.9,0.25],[-0.12,-0.2]];
+  ctx.save();
+  ctx.translate(x, y); ctx.rotate(angle);
+  ctx.fillStyle = color; ctx.strokeStyle = 'rgba(0,0,0,.6)'; ctx.lineWidth = 0.6;
+  ctx.beginPath();
+  pts.forEach(([px, py], i) => i ? ctx.lineTo(px * k, py * k) : ctx.moveTo(px * k, py * k));
+  ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.restore();
+}
+
+// ---------- Settings form ----------
+function buildForm() {
+  let html = '';
+  for (const sec of SCHEMA) {
+    html += `<h3>${esc(sec.title)}</h3>`;
+    for (const it of sec.items) {
+      const v = CFG[it.key];
+      let ctrl = '';
+      if (it.t === 'bool') {
+        ctrl = `<input type="checkbox" data-key="${it.key}" ${v ? 'checked' : ''}>`;
+      } else if (it.t === 'select') {
+        ctrl = `<select data-key="${it.key}">` + it.opts.map(o =>
+          `<option value="${esc(o)}" ${String(v) === String(o) ? 'selected' : ''}>${esc(o)}</option>`).join('') + '</select>';
+      } else if (it.t === 'geo') {
+        ctrl = '<span><button id="geoBtn" type="button">Use my location</button><span id="geoMsg"></span></span>';
+      } else if (it.t === 'text') {
+        ctrl = `<input type="text" data-key="${it.key}" value="${esc(v)}" placeholder="https://name.account.workers.dev" style="width:55%">`;
+      } else if (it.t === 'range') {
+        ctrl = `<span>${v}</span> <input type="range" data-key="${it.key}" value="${v}" min="${it.min}" max="${it.max}" step="${it.step}">`;
+      } else {
+        ctrl = `<input type="number" data-key="${it.key}" value="${v}" ${it.min != null ? `min="${it.min}"` : ''} ${it.max != null ? `max="${it.max}"` : ''} step="${it.step}">`;
+      }
+      html += `<div class="row"><span>${esc(it.label)}</span>${ctrl}</div>`;
+    }
+  }
+  document.getElementById('form').innerHTML = html;
+}
+
+function onFormChange(e) {
+  const el = e.target;
+  const key = el.dataset && el.dataset.key;
+  if (!key) return;
+  CFG[key] = el.type === 'checkbox' ? el.checked : coerce(key, el.value);
+  saveCfg();
+  if (el.type === 'range') el.previousElementSibling.textContent = el.value;
+  applyConfig();
+}
+
+// Apply every setting. Changing location, radius or refresh restarts the feeds.
+let planeTimer = null;
+function applyConfig() {
+  syncToolbar();
+  document.documentElement.style.fontSize = (16 * CFG.uiScale) + 'px';
+  document.getElementById('wrap').classList.toggle('inv', !!CFG.backlightInverted);
+  applyMapStyle();
+  clearInterval(planeTimer);
+  planeTimer = setInterval(fetchPlanes, CFG.pollSec * 1000);
+  fetchPlanes();
+  fetchWeather();
+  fetchAviation();
+}
+
+// ---------- Export / import (same layout as /api/export) ----------
+function exportCfg() {
+  const blob = new Blob([JSON.stringify(CFG, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = 'flightradar-config.json';
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+function importCfg(file) {
+  const reader = new FileReader();
+  reader.onload = () => {
+    try {
+      const data = JSON.parse(reader.result);
+      for (const k of Object.keys(DEFAULTS)) {
+        if (k in data) CFG[k] = coerce(k, data[k]);
+      }
+      saveCfg(); buildForm(); applyConfig();
+      setStatus('Config imported');
+    } catch (e) { setStatus('Import failed: ' + e.message); }
+  };
+  reader.readAsText(file);
+}
+
+// ---------- Wiring ----------
+document.getElementById('gear').addEventListener('click', () => {
+  buildForm();
+  document.getElementById('settings').hidden = false;
+});
+document.getElementById('close').addEventListener('click', () => {
+  document.getElementById('settings').hidden = true;
+});
+document.getElementById('form').addEventListener('change', onFormChange);
+document.getElementById('form').addEventListener('input', e => {
+  if (e.target.type === 'range') e.target.previousElementSibling.textContent = e.target.value;
+});
+document.getElementById('export').addEventListener('click', exportCfg);
+document.getElementById('import').addEventListener('click', () => document.getElementById('importFile').click());
+document.getElementById('importFile').addEventListener('change', e => { if (e.target.files[0]) importCfg(e.target.files[0]); });
+document.getElementById('reset').addEventListener('click', () => {
+  CFG = Object.assign({}, DEFAULTS); saveCfg(); buildForm(); applyConfig();
+});
+
+async function keepAwake() {
+  try { if ('wakeLock' in navigator) await navigator.wakeLock.request('screen'); } catch (e) {}
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden) keepAwake(); });
+
+// ---------- Start ----------
+resize();
+keepAwake();
+applyConfig();
+setInterval(fetchWeather, 15 * 60 * 1000);
+setInterval(fetchAviation, 5 * 60 * 1000);
+requestAnimationFrame(draw);
+</script>
+</body>
+</html>
+
+</body></html>
