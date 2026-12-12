@@ -100,6 +100,14 @@
   .sq.hot { background:#4a0a0a; border:1px solid #ff5252; color:#ffcdd2; font-weight:600; }
   .sq.ok { color:var(--dim); }
   .sqNote { font-size:.7em; color:var(--dim); margin-top:8px; }
+  .filterBox { margin-bottom:8px; }
+  .filterBox input { width:100%; box-sizing:border-box; background:#020b02; color:var(--fg); border:1px solid var(--border);
+                     border-radius:8px; padding:8px 10px; font-size:.85em; }
+  #carrierChips { display:flex; flex-wrap:wrap; gap:4px; margin-top:6px; }
+  .chip { background:#020b02; color:var(--fg); border:1px solid var(--border); border-radius:999px; padding:3px 9px; font-size:.7em; cursor:pointer; }
+  .chip.on { background:var(--accent); color:#000; }
+  .row button { background:#020b02; color:var(--accent); border:1px solid var(--border); border-radius:8px; padding:6px 10px; font-size:.9em; }
+  #geoMsg { display:block; font-size:.75em; color:var(--dim); margin-top:4px; max-width:220px; }
 </style>
 </head>
 <body>
@@ -113,7 +121,7 @@
   </div>
   <div id="side">
     <div class="wx" id="weather"><div id="wxMain">Loading weather…</div><div id="squawks"></div><div id="aviation"></div></div>
-    <h2>Aircraft</h2>
+    <h2>Aircraft</h2><div class="filterBox"><input id="carrierFilter" type="search" placeholder="Filter: airline, callsign, type" autocomplete="off" autocapitalize="off"><div id="carrierChips"></div></div>
     <div id="list">Loading…</div>
   </div>
 </div>
@@ -148,6 +156,7 @@ const DEFAULTS = {
   relayUrl: 'https://relay-worker.rbolt-pc.workers.dev',             // optional Cloudflare Worker URL; leave empty for direct requests
   iconSize: 3,
   commercialOnly: false,
+  carrierFilter: '',
   runwayHdg: 70,            // EPKK runway 07/25; verify against the official airport data              // aircraft icon scale (app-only setting, not a firmware key)
   cfgVersion: 7,            // bump to reset saved values that changed default
   mapStyle: 'positron',      // none | liberty | bright | positron (OpenFreeMap)
@@ -207,7 +216,8 @@ const SCHEMA = [
   ]},
   { title: 'Radar location', items: [
     { key: 'lat', label: 'Latitude', t: 'number', step: 'any' },
-    { key: 'lon', label: 'Longitude', t: 'number', step: 'any' }
+    { key: 'lon', label: 'Longitude', t: 'number', step: 'any' },
+    { key: '_geo', label: 'Position', t: 'geo' }
   ]}
 ];
 
@@ -256,6 +266,7 @@ const canvas = document.getElementById('radar');
 const ctx = canvas.getContext('2d');
 const radarBox = document.getElementById('radarBox');
 let planes = [];
+let rawPlanes = [];   // everything in range, before the carrier filter
 
 function resize() {
   const dpr = window.devicePixelRatio || 1;
@@ -371,7 +382,7 @@ async function fetchPlanes() {
       const j = await fetchJson(url);
       if (!Array.isArray(j.ac)) throw new Error('no "ac" array, keys: ' + Object.keys(j).join(','));
       const raw = j.ac.length;
-      planes = j.ac
+      rawPlanes = j.ac
         .filter(a => a.lat != null && a.lon != null)
         .map(a => {
           const alt = a.alt_baro;
@@ -393,9 +404,11 @@ async function fetchPlanes() {
         .filter(p => p.distKm <= CFG.rangeKm && (p.altFt == null || p.altFt >= CFG.minAltFt))
         .filter(p => !CFG.commercialOnly || !!airlineName(p.call))
         .sort((a, b) => a.distKm - b.distKm);
+      applyCarrierFilter();
       updateTrails();
       renderList();
       renderSquawks();
+      renderChips();
       enrichRoutes();
       setStatus(host + ': ' + raw + ' raw, ' + planes.length + ' in range · ' + new Date().toLocaleTimeString());
       return;
@@ -510,9 +523,9 @@ function renderSquawks() {
   const el = document.getElementById('squawks');
   if (!el) return;
   const EMERG = { '7500': 'Hijack', '7600': 'Radio failure', '7700': 'General emergency' };
-  const emerg = planes.filter(p => EMERG[p.squawk] || (p.emerg && p.emerg !== 'none'));
-  const ground = planes.filter(p => p.ground).length;
-  const airborne = planes.length - ground;
+  const emerg = rawPlanes.filter(p => EMERG[p.squawk] || (p.emerg && p.emerg !== 'none'));
+  const ground = rawPlanes.filter(p => p.ground).length;
+  const airborne = rawPlanes.length - ground;
   const rows = emerg.length
     ? emerg.map(p => `<div class="sq hot">${esc(p.squawk || '')} · ${esc(p.call)} · ${esc(EMERG[p.squawk] || p.emerg)}</div>`).join('')
     : '<div class="sq ok">No emergency squawks</div>';
@@ -526,12 +539,86 @@ function renderSquawks() {
     <div class="sqNote">Updated ${new Date().toLocaleTimeString()}</div>`;
 }
 
+// ---------- Carrier filter ----------
+// Matches callsign, airline name, aircraft type, registration or hex. Commas mean "or".
+function matchesCarrier(p, q) {
+  const terms = (q || '').toLowerCase().split(',').map(t => t.trim()).filter(Boolean);
+  if (!terms.length) return true;
+  const hay = [p.call, airlineName(p.call), p.type, p.reg, p.hex].join(' ').toLowerCase();
+  return terms.some(t => hay.includes(t));
+}
+function applyCarrierFilter() {
+  planes = rawPlanes.filter(p => matchesCarrier(p, CFG.carrierFilter));
+}
+function carrierKey(p) {
+  return airlineName(p.call) || (/^[A-Z]{3}[0-9A-Z]/.test(p.call) ? p.call.slice(0, 3) : '');
+}
+// Quick-filter chips for the busiest carriers in range right now
+function renderChips() {
+  const el = document.getElementById('carrierChips');
+  const counts = new Map();
+  for (const p of rawPlanes) {
+    const k = carrierKey(p);
+    if (k) counts.set(k, (counts.get(k) || 0) + 1);
+  }
+  const top = [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6);
+  const active = (CFG.carrierFilter || '').trim().toLowerCase();
+  el.innerHTML = top.map(([k, n]) =>
+    `<button type="button" class="chip${active === k.toLowerCase() ? ' on' : ''}" data-k="${esc(k)}">${esc(k)} ${n}</button>`).join('');
+}
+function refreshAfterFilter() {
+  applyCarrierFilter();
+  renderList();
+  renderSquawks();
+  renderChips();
+}
+const filterInput = document.getElementById('carrierFilter');
+filterInput.value = CFG.carrierFilter || '';
+filterInput.addEventListener('input', () => {
+  CFG.carrierFilter = filterInput.value;
+  saveCfg();
+  refreshAfterFilter();
+});
+document.getElementById('carrierChips').addEventListener('click', e => {
+  const b = e.target.closest('button[data-k]');
+  if (!b) return;
+  const k = b.dataset.k;
+  CFG.carrierFilter = (CFG.carrierFilter || '').trim().toLowerCase() === k.toLowerCase() ? '' : k;
+  filterInput.value = CFG.carrierFilter;
+  saveCfg();
+  refreshAfterFilter();
+});
+
+// ---------- Use my location ----------
+document.getElementById('form').addEventListener('click', e => {
+  if (e.target.id !== 'geoBtn') return;
+  const msg = document.getElementById('geoMsg');
+  if (!window.isSecureContext) {
+    msg.textContent = 'Location needs a secure page (https). On a plain http address the browser blocks it, so enter the coordinates instead.';
+    return;
+  }
+  if (!navigator.geolocation) { msg.textContent = 'Location is not available in this browser.'; return; }
+  msg.textContent = 'Locating…';
+  navigator.geolocation.getCurrentPosition(pos => {
+    CFG.lat = Math.round(pos.coords.latitude * 10000) / 10000;
+    CFG.lon = Math.round(pos.coords.longitude * 10000) / 10000;
+    trailHist.clear();
+    saveCfg();
+    buildForm();
+    applyConfig();
+    document.getElementById('geoMsg').textContent = 'Location set: ' + CFG.lat + ', ' + CFG.lon;
+  }, err => {
+    msg.textContent = err.code === 1 ? 'Permission denied. Allow location for this page in the browser settings, then try again.'
+      : err.code === 3 ? 'Timed out. Try again.' : 'Position unavailable.';
+  }, { enableHighAccuracy: false, timeout: 10000, maximumAge: 600000 });
+});
+
 function renderList() {
   const el = document.getElementById('list');
-  if (!planes.length) { el.innerHTML = '<div class="empty">No aircraft in range</div>'; return; }
+  if (!planes.length) { el.innerHTML = '<div class="empty">' + (CFG.carrierFilter ? 'No aircraft match "' + esc(CFG.carrierFilter) + '"' : 'No aircraft in range') + '</div>'; return; }
   const near = planes[0];
   const EMERG = { '7500': 'Hijack', '7600': 'Radio failure', '7700': 'General emergency' };
-  const alerts = planes.filter(p => EMERG[p.squawk] || (p.emerg && p.emerg !== 'none'));
+  const alerts = rawPlanes.filter(p => EMERG[p.squawk] || (p.emerg && p.emerg !== 'none'));
   const alertHtml = alerts.map(p =>
     `<div class="alert">⚠ ${esc(p.call)} · ${esc(EMERG[p.squawk] || p.emerg)} · squawk ${esc(p.squawk)}</div>`).join('');
   const legend = '<div class="legend">' + ALT_BANDS.map(b => `<span><i style="background:${b.c}"></i>${b.label}</span>`).join('') + '</div>';
@@ -899,6 +986,8 @@ function buildForm() {
       } else if (it.t === 'select') {
         ctrl = `<select data-key="${it.key}">` + it.opts.map(o =>
           `<option value="${esc(o)}" ${String(v) === String(o) ? 'selected' : ''}>${esc(o)}</option>`).join('') + '</select>';
+      } else if (it.t === 'geo') {
+        ctrl = '<span><button id="geoBtn" type="button">Use my location</button><span id="geoMsg"></span></span>';
       } else if (it.t === 'text') {
         ctrl = `<input type="text" data-key="${it.key}" value="${esc(v)}" placeholder="https://name.account.workers.dev" style="width:55%">`;
       } else if (it.t === 'range') {

@@ -8,7 +8,7 @@
 <title>Flight Radar</title>
 <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
 <style>
-  :root { --bg:#000; --fg:#9f9; --dim:#4a4; --panel:#010701; --accent:#6f6; --border:#033; }
+  :root { --bg:#000; --fg:#8fa88f; --dim:#4f6b4f; --panel:#010501; --accent:#7fb07f; --border:#0a1f0a; }
   html, body { margin:0; height:100%; background:var(--bg); color:var(--fg);
                font-family:-apple-system, system-ui, sans-serif; overflow:hidden; }
   #wrap { display:flex; flex-direction:column; height:100%; width:100%; }
@@ -23,11 +23,11 @@
   #side h2 { margin:14px 0 6px; font-size:0.95em; color:var(--accent); }
   .wx { font-size:0.9em; line-height:1.5; }
   table { width:100%; border-collapse:collapse; font-size:0.8em; }
-  td, th { text-align:left; padding:3px 4px; border-bottom:1px solid #032; white-space:nowrap; }
-  th { color:#6a6; }
+  td, th { text-align:left; padding:3px 4px; border-bottom:1px solid #0a1f0a; white-space:nowrap; }
+  th { color:#6f8f6f; }
   #status { position:fixed; top:8px; left:8px; font-size:11px; color:var(--dim); z-index:2;
             background:rgba(0,0,0,.5); padding:1px 4px; border-radius:4px; }
-  #gear { position:fixed; top:8px; right:8px; z-index:3; background:#031103; color:var(--accent);
+  #gear { position:fixed; top:8px; right:8px; z-index:3; background:#020b02; color:var(--accent);
           border:1px solid var(--border); border-radius:8px; padding:6px 10px; font-size:14px; }
 
   #settings { position:fixed; inset:0; background:rgba(0,0,0,.95); overflow:auto; z-index:5;
@@ -36,34 +36,34 @@
   #settings h1 { font-size:1.1em; margin:0 0 10px; color:var(--accent); }
   #settings h3 { font-size:0.85em; color:var(--dim); margin:16px 0 6px; text-transform:uppercase; letter-spacing:.08em; }
   .row { display:flex; justify-content:space-between; align-items:center; gap:12px;
-         padding:8px 0; border-bottom:1px solid #032; font-size:0.9em; }
-  .row select, .row input[type=number] { background:#031103; color:var(--fg); border:1px solid var(--border);
+         padding:8px 0; border-bottom:1px solid #0a1f0a; font-size:0.9em; }
+  .row select, .row input[type=number] { background:#020b02; color:var(--fg); border:1px solid var(--border);
          border-radius:6px; padding:4px 6px; font-size:0.95em; max-width:55%; }
   .row input[type=range] { width:45%; }
   .btns { display:flex; flex-wrap:wrap; gap:8px; margin-top:16px; }
-  .btns button, #close { background:#031103; color:var(--accent); border:1px solid var(--border);
+  .btns button, #close { background:#020b02; color:var(--accent); border:1px solid var(--border);
                  border-radius:8px; padding:8px 12px; font-size:0.9em; }
   .note { font-size:0.75em; color:var(--dim); margin-top:12px; line-height:1.4; }
   .summary { font-size:.8em; color:var(--dim); margin:4px 0 10px; }
   .summary b { color:var(--accent); font-size:1.2em; }
-  .ac { background:#031a06; border:1px solid #063; border-radius:12px; padding:10px; margin-bottom:8px; }
+  .ac { background:#020c03; border:1px solid #0c2a0c; border-radius:12px; padding:10px; margin-bottom:8px; }
   .acTop { display:flex; justify-content:space-between; align-items:flex-start; gap:8px; }
-  .call { font-size:1.1em; font-weight:700; color:#cfc; }
+  .call { font-size:1.1em; font-weight:700; color:#b5c9b5; }
   .sub { font-size:.75em; color:var(--dim); }
   .airline { font-size:.7em; font-weight:400; color:var(--dim); margin-left:4px; }
   .alt { font-variant-numeric:tabular-nums; color:var(--accent); font-weight:600; white-space:nowrap; }
-  .bar { height:6px; background:#042; border-radius:3px; overflow:hidden; margin:8px 0 6px; }
+  .bar { height:6px; background:#0a2a0a; border-radius:3px; overflow:hidden; margin:8px 0 6px; }
   .bar i { display:block; height:100%; background:linear-gradient(90deg,#2e7d32,#7cfc00); border-radius:3px; }
   .hbar i { background:linear-gradient(90deg,#0277bd,#4fc3f7); }
   .chips { display:flex; flex-wrap:wrap; gap:4px; }
-  .chips span { font-size:.72em; background:#052; border-radius:999px; padding:2px 8px; color:#bfb; }
+  .chips span { font-size:.72em; background:#0a2a0a; border-radius:999px; padding:2px 8px; color:#a8c0a8; }
   .chips em { font-style:normal; color:var(--dim); margin-right:4px; }
   .wHead { display:flex; align-items:center; gap:12px; margin-bottom:12px; }
-  .temp { font-size:2.4em; font-weight:700; line-height:1; color:#eaffea; }
+  .temp { font-size:2.4em; font-weight:700; line-height:1; color:#c3d6c3; }
   .hum { display:flex; justify-content:space-between; font-size:.85em; color:var(--dim); margin-top:4px; }
-  .hum b { color:#bfe; }
+  .hum b { color:#b5ccd4; }
   .fcRow { display:flex; gap:8px; margin-top:12px; }
-  .fc { flex:1; background:#031a06; border:1px solid #063; border-radius:12px; padding:8px; text-align:center; }
+  .fc { flex:1; background:#020c03; border:1px solid #0c2a0c; border-radius:12px; padding:8px; text-align:center; }
   .fc.sel { border-color:var(--accent); box-shadow:0 0 0 1px var(--accent) inset; }
   .fcDay { font-size:.75em; color:var(--dim); }
   .fcTemp { font-weight:600; margin-top:2px; }
@@ -72,8 +72,8 @@
   .alert { background:#5a0a0a; border:1px solid #ff5252; color:#ffcdd2; border-radius:10px;
            padding:8px 10px; margin-bottom:8px; font-weight:600; font-size:.85em; }
   .stats { display:grid; grid-template-columns:repeat(3,1fr); gap:6px; margin-top:10px; }
-  .stat { background:#031a06; border:1px solid #063; border-radius:10px; padding:6px; font-size:.7em; color:var(--dim); }
-  .stat b { display:block; color:#eaffea; font-size:1.15em; margin-top:2px; }
+  .stat { background:#020c03; border:1px solid #0c2a0c; border-radius:10px; padding:6px; font-size:.7em; color:var(--dim); }
+  .stat b { display:block; color:#c3d6c3; font-size:1.15em; margin-top:2px; }
   .ac.sel { border-color:#fff; box-shadow:0 0 0 1px #fff inset; }
   .ac.warn { border-color:#ff5252; }
   .ac { cursor:pointer; }
@@ -82,18 +82,34 @@
   #toolbar { position:absolute; bottom:8px; left:50%; transform:translateX(-50%); z-index:4; display:flex; gap:4px;
              flex-wrap:wrap; justify-content:center; background:rgba(0,0,0,.65); padding:4px; border-radius:10px;
              border:1px solid var(--border); max-width:96%; box-sizing:border-box; }
-  #toolbar button { background:#031103; color:var(--fg); border:1px solid var(--border); border-radius:6px;
+  #toolbar button { background:#020b02; color:var(--fg); border:1px solid var(--border); border-radius:6px;
                     padding:4px 8px; font-size:12px; }
   #toolbar button.on { background:var(--accent); color:#000; }
   .av { margin-top:14px; border-top:1px solid var(--border); padding-top:10px; font-size:.85em; }
   .avT { color:var(--accent); font-weight:700; margin-bottom:8px; }
   .avGrid { display:grid; grid-template-columns:1fr 1fr; gap:6px; }
-  .avS { background:#031a06; border:1px solid #063; border-radius:10px; padding:6px; font-size:.75em; color:var(--dim); }
-  .avS b { display:block; color:#eaffea; font-size:1.05em; margin-top:2px; }
+  .avS { background:#020c03; border:1px solid #0c2a0c; border-radius:10px; padding:6px; font-size:.75em; color:var(--dim); }
+  .avS b { display:block; color:#c3d6c3; font-size:1.05em; margin-top:2px; }
   .av details { margin-top:8px; }
   .av summary { color:var(--dim); cursor:pointer; }
   .av pre { white-space:pre-wrap; font-size:.75em; color:var(--dim); margin:6px 0 0; }
   .avNote { color:var(--dim); font-size:.85em; margin-top:14px; }
+  .sqT { font-size:.85em; color:var(--accent); font-weight:700; margin:14px 0 8px; }
+  .sqGrid { display:grid; grid-template-columns:repeat(3,1fr); gap:6px; }
+  .sqS { background:#020c03; border:1px solid #0c2a0c; border-radius:10px; padding:6px; font-size:.7em; color:var(--dim); }
+  .sqS b { display:block; color:#c3d6c3; font-size:1.15em; margin-top:2px; }
+  .sq { border-radius:10px; padding:8px 10px; margin-top:6px; font-size:.8em; }
+  .sq.hot { background:#4a0a0a; border:1px solid #ff5252; color:#ffcdd2; font-weight:600; }
+  .sq.ok { color:var(--dim); }
+  .sqNote { font-size:.7em; color:var(--dim); margin-top:8px; }
+  .filterBox { margin-bottom:8px; }
+  .filterBox input { width:100%; box-sizing:border-box; background:#020b02; color:var(--fg); border:1px solid var(--border);
+                     border-radius:8px; padding:8px 10px; font-size:.85em; }
+  #carrierChips { display:flex; flex-wrap:wrap; gap:4px; margin-top:6px; }
+  .chip { background:#020b02; color:var(--fg); border:1px solid var(--border); border-radius:999px; padding:3px 9px; font-size:.7em; cursor:pointer; }
+  .chip.on { background:var(--accent); color:#000; }
+  .row button { background:#020b02; color:var(--accent); border:1px solid var(--border); border-radius:8px; padding:6px 10px; font-size:.9em; }
+  #geoMsg { display:block; font-size:.75em; color:var(--dim); margin-top:4px; max-width:220px; }
 </style>
 </head>
 <body>
@@ -106,8 +122,8 @@
     </div>
   </div>
   <div id="side">
-    <div class="col wx" id="weather"><div id="wxMain">Loading weather…</div><div id="aviation"></div></div>
-    <div class="col"><h2>Aircraft</h2><div id="list">Loading…</div></div>
+    <div class="col wx" id="weather"><div id="wxMain">Loading weather…</div><div id="squawks"></div><div id="aviation"></div></div>
+    <div class="col"><h2>Aircraft</h2><div class="filterBox"><input id="carrierFilter" type="search" placeholder="Filter: airline, callsign, type" autocomplete="off" autocapitalize="off"><div id="carrierChips"></div></div><div id="list">Loading…</div></div>
   </div>
 </div>
 <button id="gear" aria-label="Settings">⚙︎</button>
@@ -141,8 +157,9 @@ const DEFAULTS = {
   relayUrl: 'https://relay-worker.rbolt-pc.workers.dev',             // optional Cloudflare Worker URL; leave empty for direct requests
   iconSize: 3,
   commercialOnly: false,
+  carrierFilter: '',
   runwayHdg: 70,            // EPKK runway 07/25; verify against the official airport data              // aircraft icon scale (app-only setting, not a firmware key)
-  cfgVersion: 4,            // bump to reset saved values that changed default
+  cfgVersion: 7,            // bump to reset saved values that changed default
   mapStyle: 'positron',      // none | liberty | bright | positron (OpenFreeMap)
   showSweep: true, showLabels: true, showVectors: true, showRimDots: true,
   uiScale: 1, rotation: 0, backlightInverted: true,
@@ -200,7 +217,8 @@ const SCHEMA = [
   ]},
   { title: 'Radar location', items: [
     { key: 'lat', label: 'Latitude', t: 'number', step: 'any' },
-    { key: 'lon', label: 'Longitude', t: 'number', step: 'any' }
+    { key: 'lon', label: 'Longitude', t: 'number', step: 'any' },
+    { key: '_geo', label: 'Position', t: 'geo' }
   ]}
 ];
 
@@ -214,6 +232,7 @@ function loadCfg() {
     if (v < 2) saved.iconSize = DEFAULTS.iconSize;
     if (v < 3) { saved.mapStyle = DEFAULTS.mapStyle; saved.backlightInverted = DEFAULTS.backlightInverted; }
     if (v < 4) saved.relayUrl = DEFAULTS.relayUrl;
+    if (v < 7) saved.backlightInverted = DEFAULTS.backlightInverted;
     return Object.assign({}, DEFAULTS, saved);
   } catch (e) { return Object.assign({}, DEFAULTS); }
 }
@@ -248,6 +267,7 @@ const canvas = document.getElementById('radar');
 const ctx = canvas.getContext('2d');
 const radarBox = document.getElementById('radarBox');
 let planes = [];
+let rawPlanes = [];   // everything in range, before the carrier filter
 
 function resize() {
   const dpr = window.devicePixelRatio || 1;
@@ -353,15 +373,17 @@ function feedUrls() {
   return relay ? urls.map(u => relay + (relay.includes('?') ? '&' : '?') + 'url=' + encodeURIComponent(u)) : urls;
 }
 
+const feedPause = {};   // host -> time until which the feed is not requested
 async function fetchPlanes() {
   const errs = [];
   for (const url of feedUrls()) {
     const host = new URL(url).hostname;
+    if (Date.now() < (feedPause[host] || 0)) { errs.push(host + ': paused'); continue; }
     try {
       const j = await fetchJson(url);
       if (!Array.isArray(j.ac)) throw new Error('no "ac" array, keys: ' + Object.keys(j).join(','));
       const raw = j.ac.length;
-      planes = j.ac
+      rawPlanes = j.ac
         .filter(a => a.lat != null && a.lon != null)
         .map(a => {
           const alt = a.alt_baro;
@@ -383,14 +405,24 @@ async function fetchPlanes() {
         .filter(p => p.distKm <= CFG.rangeKm && (p.altFt == null || p.altFt >= CFG.minAltFt))
         .filter(p => !CFG.commercialOnly || !!airlineName(p.call))
         .sort((a, b) => a.distKm - b.distKm);
+      applyCarrierFilter();
       updateTrails();
       renderList();
+      renderSquawks();
+      renderChips();
       enrichRoutes();
       setStatus(host + ': ' + raw + ' raw, ' + planes.length + ' in range · ' + new Date().toLocaleTimeString());
       return;
-    } catch (e) { errs.push(host + ': ' + e.message); }
+    } catch (e) {
+      const m = /HTTP (\d+)/.exec(e.message);
+      const code = m ? m[1] : '';
+      if (code === '429') feedPause[host] = Date.now() + 60000;
+      if (code === '403') feedPause[host] = Date.now() + 600000;
+      const why = code === '429' ? 'busy, retry in 1 min' : code === '403' ? 'blocked, retry in 10 min' : e.message;
+      errs.push(host + ': ' + why);
+    }
   }
-  setStatus('No feed. ' + errs.join(' | '));
+  setStatus('No feed · ' + errs.join(' · '));
 }
 
 // ICAO airline codes (first three letters of a callsign) -> airline name.
@@ -487,12 +519,107 @@ document.getElementById('radar').addEventListener('click', e => {
   renderList();
 });
 
+// Squawk and status summary, refreshed with every feed update
+function renderSquawks() {
+  const el = document.getElementById('squawks');
+  if (!el) return;
+  const EMERG = { '7500': 'Hijack', '7600': 'Radio failure', '7700': 'General emergency' };
+  const emerg = rawPlanes.filter(p => EMERG[p.squawk] || (p.emerg && p.emerg !== 'none'));
+  const ground = rawPlanes.filter(p => p.ground).length;
+  const airborne = rawPlanes.length - ground;
+  const rows = emerg.length
+    ? emerg.map(p => `<div class="sq hot">${esc(p.squawk || '')} · ${esc(p.call)} · ${esc(EMERG[p.squawk] || p.emerg)}</div>`).join('')
+    : '<div class="sq ok">No emergency squawks</div>';
+  el.innerHTML = `<div class="sqT">Squawks & status</div>
+    <div class="sqGrid">
+      <div class="sqS">Airborne<b>${airborne}</b></div>
+      <div class="sqS">On ground<b>${ground}</b></div>
+      <div class="sqS">Emergency<b>${emerg.length}</b></div>
+    </div>
+    ${rows}
+    <div class="sqNote">Updated ${new Date().toLocaleTimeString()}</div>`;
+}
+
+// ---------- Carrier filter ----------
+// Matches callsign, airline name, aircraft type, registration or hex. Commas mean "or".
+function matchesCarrier(p, q) {
+  const terms = (q || '').toLowerCase().split(',').map(t => t.trim()).filter(Boolean);
+  if (!terms.length) return true;
+  const hay = [p.call, airlineName(p.call), p.type, p.reg, p.hex].join(' ').toLowerCase();
+  return terms.some(t => hay.includes(t));
+}
+function applyCarrierFilter() {
+  planes = rawPlanes.filter(p => matchesCarrier(p, CFG.carrierFilter));
+}
+function carrierKey(p) {
+  return airlineName(p.call) || (/^[A-Z]{3}[0-9A-Z]/.test(p.call) ? p.call.slice(0, 3) : '');
+}
+// Quick-filter chips for the busiest carriers in range right now
+function renderChips() {
+  const el = document.getElementById('carrierChips');
+  const counts = new Map();
+  for (const p of rawPlanes) {
+    const k = carrierKey(p);
+    if (k) counts.set(k, (counts.get(k) || 0) + 1);
+  }
+  const top = [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6);
+  const active = (CFG.carrierFilter || '').trim().toLowerCase();
+  el.innerHTML = top.map(([k, n]) =>
+    `<button type="button" class="chip${active === k.toLowerCase() ? ' on' : ''}" data-k="${esc(k)}">${esc(k)} ${n}</button>`).join('');
+}
+function refreshAfterFilter() {
+  applyCarrierFilter();
+  renderList();
+  renderSquawks();
+  renderChips();
+}
+const filterInput = document.getElementById('carrierFilter');
+filterInput.value = CFG.carrierFilter || '';
+filterInput.addEventListener('input', () => {
+  CFG.carrierFilter = filterInput.value;
+  saveCfg();
+  refreshAfterFilter();
+});
+document.getElementById('carrierChips').addEventListener('click', e => {
+  const b = e.target.closest('button[data-k]');
+  if (!b) return;
+  const k = b.dataset.k;
+  CFG.carrierFilter = (CFG.carrierFilter || '').trim().toLowerCase() === k.toLowerCase() ? '' : k;
+  filterInput.value = CFG.carrierFilter;
+  saveCfg();
+  refreshAfterFilter();
+});
+
+// ---------- Use my location ----------
+document.getElementById('form').addEventListener('click', e => {
+  if (e.target.id !== 'geoBtn') return;
+  const msg = document.getElementById('geoMsg');
+  if (!window.isSecureContext) {
+    msg.textContent = 'Location needs a secure page (https). On a plain http address the browser blocks it, so enter the coordinates instead.';
+    return;
+  }
+  if (!navigator.geolocation) { msg.textContent = 'Location is not available in this browser.'; return; }
+  msg.textContent = 'Locating…';
+  navigator.geolocation.getCurrentPosition(pos => {
+    CFG.lat = Math.round(pos.coords.latitude * 10000) / 10000;
+    CFG.lon = Math.round(pos.coords.longitude * 10000) / 10000;
+    trailHist.clear();
+    saveCfg();
+    buildForm();
+    applyConfig();
+    document.getElementById('geoMsg').textContent = 'Location set: ' + CFG.lat + ', ' + CFG.lon;
+  }, err => {
+    msg.textContent = err.code === 1 ? 'Permission denied. Allow location for this page in the browser settings, then try again.'
+      : err.code === 3 ? 'Timed out. Try again.' : 'Position unavailable.';
+  }, { enableHighAccuracy: false, timeout: 10000, maximumAge: 600000 });
+});
+
 function renderList() {
   const el = document.getElementById('list');
-  if (!planes.length) { el.innerHTML = '<div class="empty">No aircraft in range</div>'; return; }
+  if (!planes.length) { el.innerHTML = '<div class="empty">' + (CFG.carrierFilter ? 'No aircraft match "' + esc(CFG.carrierFilter) + '"' : 'No aircraft in range') + '</div>'; return; }
   const near = planes[0];
   const EMERG = { '7500': 'Hijack', '7600': 'Radio failure', '7700': 'General emergency' };
-  const alerts = planes.filter(p => EMERG[p.squawk] || (p.emerg && p.emerg !== 'none'));
+  const alerts = rawPlanes.filter(p => EMERG[p.squawk] || (p.emerg && p.emerg !== 'none'));
   const alertHtml = alerts.map(p =>
     `<div class="alert">⚠ ${esc(p.call)} · ${esc(EMERG[p.squawk] || p.emerg)} · squawk ${esc(p.squawk)}</div>`).join('');
   const legend = '<div class="legend">' + ALT_BANDS.map(b => `<span><i style="background:${b.c}"></i>${b.label}</span>`).join('') + '</div>';
@@ -680,7 +807,7 @@ async function fetchWeather() {
         <div class="stat">Pressure<b>${Math.round(c.pressure_msl)} hPa</b></div>
         <div class="stat">Rain chance<b>${d.precipitation_probability_max[sel]}%</b></div>
       </div>
-      <div class="fcRow">${dayTile(0)}${dayTile(1)}</div>`;
+`;
   } catch (e) {
     el.textContent = 'Weather unavailable (' + e.message + ')';
   }
@@ -860,6 +987,8 @@ function buildForm() {
       } else if (it.t === 'select') {
         ctrl = `<select data-key="${it.key}">` + it.opts.map(o =>
           `<option value="${esc(o)}" ${String(v) === String(o) ? 'selected' : ''}>${esc(o)}</option>`).join('') + '</select>';
+      } else if (it.t === 'geo') {
+        ctrl = '<span><button id="geoBtn" type="button">Use my location</button><span id="geoMsg"></span></span>';
       } else if (it.t === 'text') {
         ctrl = `<input type="text" data-key="${it.key}" value="${esc(v)}" placeholder="https://name.account.workers.dev" style="width:55%">`;
       } else if (it.t === 'range') {
